@@ -233,7 +233,7 @@ jobs:
               exit 1
             fi
             if [ -z "$signature" ]; then
-              echo "::error::latest.json has no signature for platform '$key'. An installed copy would download the update and refuse it. Check that TAURI_SIGNING_PRIVATE_KEY is set."
+              echo "::error::latest.json has no signature for platform '$key'. An installed copy would download the update and refuse it. Check that DOCS_TAURI_SIGNING_PRIVATE_KEY is set."
               exit 1
             fi
           done
