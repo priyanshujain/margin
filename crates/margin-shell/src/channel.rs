@@ -4,7 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Runtime};
 
 /// The package manager that installed this build: the wrapper's env var, or Nix for a bundle in the
-/// store, which a macOS app launched from Finder reaches with no wrapper in between.
+/// store or in a folder Nix copies apps into, which a macOS app launched from Finder reaches with
+/// no wrapper in between.
 pub fn packaged_by(env_var: &str) -> Option<String> {
     manager(
         std::env::var(env_var).ok(),
@@ -12,11 +13,22 @@ pub fn packaged_by(env_var: &str) -> Option<String> {
     )
 }
 
+const NIX_APP_FOLDERS: [&str; 2] = ["Home Manager Apps", "Nix Apps"];
+
 fn manager(declared: Option<String>, exe: Option<&std::path::Path>) -> Option<String> {
     declared.filter(|manager| !manager.is_empty()).or_else(|| {
-        exe.filter(|path| path.starts_with("/nix/store"))
+        exe.filter(|path| installed_by_nix(path))
             .map(|_| "nix".into())
     })
+}
+
+fn installed_by_nix(exe: &std::path::Path) -> bool {
+    exe.starts_with("/nix/store")
+        || exe.components().any(|part| {
+            NIX_APP_FOLDERS
+                .iter()
+                .any(|folder| part.as_os_str() == *folder)
+        })
 }
 
 /// A Mac App Store receipt inside the bundle. A bundle carrying one must never self-update.
@@ -170,6 +182,10 @@ mod tests {
             Some("homebrew")
         );
         assert_eq!(manager(Some(String::new()), Some(applications)), None);
+        let copied = std::path::Path::new(
+            "/Users/a/Applications/Home Manager Apps/Margin.app/Contents/MacOS/margin",
+        );
+        assert_eq!(manager(None, Some(copied)).as_deref(), Some("nix"));
     }
 
     #[test]
