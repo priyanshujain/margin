@@ -1,6 +1,6 @@
 [package]
 name = "margin-docs"
-version = "0.0.1"
+version = "0.0.2"
 description = "A folder of markdown documents"
 authors = ["Margin"]
 edition = "2024"
