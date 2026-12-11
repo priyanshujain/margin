@@ -212,6 +212,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          CHANNEL: margin-latest
         run: |
           gh release download "$TAG" --repo "$REPO" --pattern latest.json --output latest.json --clobber
           echo "Platforms in latest.json:"
@@ -222,7 +223,20 @@ jobs:
               exit 1
             fi
           done
+          jq --arg base "https://github.com/$REPO/releases/download/$TAG" \
+            '.platforms |= with_entries(.value.url = ($base + "/" + (.value.url | split("/") | last)))' \
+            latest.json > latest.rewritten.json
+          mv latest.rewritten.json latest.json
+          gh release upload "$TAG" --repo "$REPO" latest.json --clobber
+
           gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+
+          if ! gh release view "$CHANNEL" --repo "$REPO" > /dev/null 2>&1; then
+            gh release create "$CHANNEL" --repo "$REPO" --prerelease --latest=false \
+              --title "Margin updater channel" \
+              --notes "Rolling updater manifest. The app downloads live on the versioned releases."
+          fi
+          gh release upload "$CHANNEL" --repo "$REPO" latest.json --clobber
 
   homebrew:
     needs: [prepare, publish]
