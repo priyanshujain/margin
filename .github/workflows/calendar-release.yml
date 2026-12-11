@@ -333,3 +333,14 @@ jobs:
           git add Casks/margin-calendar.rb
           git commit -m "margin-calendar $VERSION"
           git push
+
+  nix-darwin:
+    needs: [prepare, publish]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: cachix/install-nix-action@v31
+      - name: Pin the macOS package to this release
+        run: tools/nix/pin-darwin.sh calendar ${{ needs.prepare.outputs.version }} Margin.Calendar margin-calendar
