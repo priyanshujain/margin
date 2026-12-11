@@ -3,11 +3,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Runtime};
 
-/// The package manager that installed this build, from an env var the Nix or Homebrew wrapper sets.
+/// The package manager that installed this build: the wrapper's env var, or Nix for a bundle in the
+/// store, which a macOS app launched from Finder reaches with no wrapper in between.
 pub fn packaged_by(env_var: &str) -> Option<String> {
-    std::env::var(env_var)
-        .ok()
-        .filter(|manager| !manager.is_empty())
+    manager(
+        std::env::var(env_var).ok(),
+        std::env::current_exe().ok().as_deref(),
+    )
+}
+
+fn manager(declared: Option<String>, exe: Option<&std::path::Path>) -> Option<String> {
+    declared.filter(|manager| !manager.is_empty()).or_else(|| {
+        exe.filter(|path| path.starts_with("/nix/store"))
+            .map(|_| "nix".into())
+    })
 }
 
 /// A Mac App Store receipt inside the bundle. A bundle carrying one must never self-update.
@@ -147,6 +156,20 @@ mod tests {
         assert_eq!(decide(true, true, false), "appstore");
         assert_eq!(decide(true, false, true), "appstore");
         assert_eq!(decide(false, false, false), "none");
+    }
+
+    #[test]
+    fn a_bundle_in_the_nix_store_is_packaged_by_nix() {
+        let store = std::path::Path::new(
+            "/nix/store/abc-margin/Applications/Margin.app/Contents/MacOS/margin",
+        );
+        let applications = std::path::Path::new("/Applications/Margin.app/Contents/MacOS/margin");
+        assert_eq!(manager(None, Some(store)).as_deref(), Some("nix"));
+        assert_eq!(
+            manager(Some("homebrew".into()), Some(store)).as_deref(),
+            Some("homebrew")
+        );
+        assert_eq!(manager(Some(String::new()), Some(applications)), None);
     }
 
     #[test]
