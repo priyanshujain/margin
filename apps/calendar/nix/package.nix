@@ -31,7 +31,7 @@ stdenv.mkDerivation {
   inherit (release) version;
 
   src = fetchurl {
-    url = "https://github.com/priyanshujain/margin-calendar/releases/download/v${release.version}/Margin.Calendar_${release.version}_amd64.deb";
+    url = "https://github.com/priyanshujain/margin/releases/download/calendar-v${release.version}/Margin.Calendar_${release.version}_amd64.deb";
     inherit (release) hash;
   };
 
