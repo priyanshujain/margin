@@ -10,6 +10,7 @@
   bundle,
   pin,
   description,
+  license,
 }:
 
 let
@@ -40,7 +41,7 @@ stdenvNoCC.mkDerivation {
   meta = {
     inherit description;
     homepage = "https://github.com/priyanshujain/margin";
-    license = lib.licenses.mit;
+    inherit license;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
     platforms = lib.platforms.darwin;
   };
