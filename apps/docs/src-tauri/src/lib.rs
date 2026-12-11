@@ -136,6 +136,13 @@ fn build_menu<R: Runtime>(handle: &tauri::AppHandle<R>) -> tauri::Result<Menu<R>
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The package manager that owns this install. A Nix store bundle is read-only, so the updater may
+/// announce a version but not install it.
+#[tauri::command]
+fn packaged_by() -> Option<String> {
+    margin_shell::channel::packaged_by("MARGIN_DOCS_PACKAGED_BY")
+}
+
 pub fn run() {
     let context = tauri::generate_context!();
 
@@ -241,6 +248,7 @@ pub fn run() {
             grammar::grammar_check,
             fonts::fonts_list_system,
             margin_log::commands::log_note,
+            packaged_by,
             windows::window_init,
             windows::window_create,
             windows::window_close_refused,
