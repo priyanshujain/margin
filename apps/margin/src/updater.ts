@@ -1,7 +1,7 @@
 import { call } from "./ipc";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { getVersion } from "@tauri-apps/api/app";
 import { useUpdater } from "./store/useUpdater";
 
@@ -60,6 +60,16 @@ async function checkDirect(silent: boolean) {
   }
   if (silent && declined(update.version)) {
     store.set({ phase: "idle" });
+    return;
+  }
+  const manager = await call<string | null>("packaged_by");
+  if (manager) {
+    store.set({ phase: "idle" });
+    decline(update.version);
+    await message(`margin ${update.version} is available. Update it through ${manager}.`, {
+      title: "A new version of margin is available",
+      kind: "info",
+    });
     return;
   }
   store.set({ phase: "idle", update });
