@@ -14,7 +14,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { flushPendingSave } from "./document";
-import { isDesktop, isTauri } from "./ipc";
+import { call, isDesktop, isTauri } from "./ipc";
 import { useUpdate } from "./store/useUpdate";
 import { notify } from "@margin/core/hooks";
 
@@ -73,6 +73,13 @@ async function runCheck(quiet: boolean): Promise<void> {
     if (!update) {
       useUpdate.getState().dismiss();
       if (!quiet) notify("Margin Docs is up to date");
+      return;
+    }
+    const manager = await call<string | null>("packaged_by");
+    if (manager) {
+      useUpdate.getState().dismiss();
+      void update.close().catch(() => {});
+      notify(`Margin Docs ${update.version} is out. Update it through ${manager}`);
       return;
     }
     offered = update;
