@@ -147,61 +147,19 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      # Apple codesigning and notarization. Put into the environment here rather than passed
-      # straight to the build step, because the bundler reads all of these with `var_os` and an
-      # empty string counts as set: a step that always passed `${{ secrets.APPLE_CERTIFICATE }}`
-      # would make a repository without a certificate fail on an empty .p12 rather than fall back
-      # to an ad hoc signature. What is not written below is simply not in the build's environment.
-      #
-      # So a repository with none of these secrets still builds and still publishes. What it gets
-      # is an ad hoc signed bundle, which is fine to install by hand and is not fine as an update:
-      # macOS will not let one replace a Developer ID signed copy. docs/release.md has the whole of
-      # that, including why self-update cannot work until the certificate exists.
-      #
-      # Half-configured is the one case that fails rather than warning. A repository that has a
-      # certificate but no notarization credentials produces a signed bundle Gatekeeper still
-      # refuses on any machine that has not seen it before, and doing that quietly is worse than
-      # not building.
-      - name: Prepare Apple signing
+      - name: Provision Apple notarization key
+        if: runner.os == 'macOS'
+        shell: bash
         env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
-          keep() {
-            delim="EOF_$(openssl rand -hex 12)"
-            {
-              printf '%s<<%s\n' "$1" "$delim"
-              printf '%s\n' "$2"
-              printf '%s\n' "$delim"
-            } >> "$GITHUB_ENV"
-          }
-
-          if [ -z "$APPLE_CERTIFICATE" ] && [ -z "$APPLE_SIGNING_IDENTITY" ]; then
-            echo "::warning::No Developer ID certificate is configured. This build will be ad hoc signed, and installed copies will not be able to update themselves. See docs/release.md."
+          if [ -z "$KEY_P8" ]; then
+            echo "::warning::APPLE_API_KEY_P8 is not set, so the macOS bundle will be ad-hoc signed and Gatekeeper will refuse to open it."
             exit 0
           fi
-
-          if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
-            echo "::error::Apple signing is half configured. APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY are set together or not at all."
-            exit 1
-          fi
-
-          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
-            echo "::error::A Developer ID signed build has to be notarized or Gatekeeper refuses it on any machine that has not seen it before. Set APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID."
-            exit 1
-          fi
-
-          keep APPLE_CERTIFICATE "$APPLE_CERTIFICATE"
-          keep APPLE_CERTIFICATE_PASSWORD "$APPLE_CERTIFICATE_PASSWORD"
-          keep APPLE_SIGNING_IDENTITY "$APPLE_SIGNING_IDENTITY"
-          keep APPLE_ID "$APPLE_ID"
-          keep APPLE_PASSWORD "$APPLE_PASSWORD"
-          keep APPLE_TEAM_ID "$APPLE_TEAM_ID"
-          echo "Signing as a Developer ID application and notarizing."
+          printf '%s' "$KEY_P8" | base64 --decode > "$RUNNER_TEMP/apple-api-key.p8"
+          chmod 600 "$RUNNER_TEMP/apple-api-key.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple-api-key.p8" >> "$GITHUB_ENV"
 
       - name: Build and upload
         uses: tauri-apps/tauri-action@v0
@@ -209,10 +167,26 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
         with:
           projectPath: apps/docs
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: "--target universal-apple-darwin --config src-tauri/tauri.release.conf.json"
+
+      - name: Verify the bundle is signed and notarized
+        if: runner.os == 'macOS' && env.APPLE_API_KEY_PATH != ''
+        shell: bash
+        run: |
+          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/Margin Docs.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          # Gatekeeper only says "accepted" once the notarization ticket is stapled to the bundle,
+          # so this is the check that a user double-clicking the dmg will actually get past.
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
 
   publish:
     needs: [prepare, build]
@@ -223,6 +197,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          CHANNEL: docs-latest
         run: |
           gh release download "$TAG" --repo "$REPO" --pattern latest.json --output latest.json --clobber
           echo "Platforms in latest.json:"
@@ -263,4 +238,17 @@ jobs:
             fi
           done
 
-          gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+          jq --arg base "https://github.com/$REPO/releases/download/$TAG" \
+            '.platforms |= with_entries(.value.url = ($base + "/" + (.value.url | split("/") | last)))' \
+            latest.json > latest.rewritten.json
+          mv latest.rewritten.json latest.json
+          gh release upload "$TAG" --repo "$REPO" latest.json --clobber
+
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest=false
+
+          if ! gh release view "$CHANNEL" --repo "$REPO" > /dev/null 2>&1; then
+            gh release create "$CHANNEL" --repo "$REPO" --prerelease --latest=false \
+              --title "Margin Docs updater channel" \
+              --notes "Rolling updater manifest. The app downloads live on the versioned releases."
+          fi
+          gh release upload "$CHANNEL" --repo "$REPO" latest.json --clobber
