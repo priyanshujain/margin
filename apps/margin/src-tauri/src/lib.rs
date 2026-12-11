@@ -30,6 +30,13 @@ const ROUTED_MENU_IDS: [&str; 15] = [
     "writing-rewrite",
 ];
 
+/// The package manager that owns this install. A Nix store bundle is read-only, so the updater may
+/// announce a version but not install it.
+#[tauri::command]
+fn packaged_by() -> Option<String> {
+    margin_shell::channel::packaged_by("MARGIN_PACKAGED_BY")
+}
+
 #[cfg(desktop)]
 fn build_menu<R: Runtime>(handle: &tauri::AppHandle<R>) -> tauri::Result<Menu<R>> {
     use margin_shell::menu::{Standard, file, find, item, separator};
@@ -214,7 +221,8 @@ pub fn run() {
             gdrive::gdrive_list_backups,
             margin_shell::channel::commands::update_channel,
             margin_shell::channel::commands::appstore_latest,
-            margin_shell::channel::commands::open_appstore
+            margin_shell::channel::commands::open_appstore,
+            packaged_by
         ])
         .build(context)
         .expect("error while building margin");
