@@ -418,7 +418,9 @@ describe("still fixed: the sweeps", () => {
     expect(bad).toEqual([]);
   }, 20000);
 
-  it("survives a deterministic fuzz over urls, links and containers", () => {
+  // Generated once and checked in parts, so no single test holds the worker's event loop long enough
+  // for Vitest's sixty second RPC to time out on a slow runner.
+  const fuzzSources = (() => {
     // The generator below is the one that found the strikethrough loss in the "found" section.
     // With strikethrough taken out of the glue it is a clean sweep of the autolink machinery:
     // six thousand blocks, each checked for its links, its text, its meaning and ten saves.
@@ -456,9 +458,8 @@ describe("still fixed: the sweeps", () => {
       (body) => `a\\\n${body}\n`,
     ];
 
-    const broken: string[] = [];
-    let checked = 0;
-    for (let attempt = 0; attempt < 6000 && broken.length < 5; attempt += 1) {
+    const sources: string[] = [];
+    for (let attempt = 0; attempt < 6000; attempt += 1) {
       const count = 1 + Math.floor(random() * 4);
       let body = "";
       for (let index = 0; index < count; index += 1) {
@@ -466,18 +467,32 @@ describe("still fixed: the sweeps", () => {
         if (index < count - 1) body += pick(GLUE);
       }
       const source = pick(WRAPPERS)(body);
-      if (!source.trim()) continue;
-      checked += 1;
-      const once = write(source);
-      if (JSON.stringify(linksIn(once)) !== JSON.stringify(linksIn(source))) broken.push(`links ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
-      else if (saidText(once) !== saidText(source)) broken.push(`text ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
-      else if (!doc(once).eq(doc(source))) broken.push(`meaning ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
-      else if (saves(once, 9).some((text) => text !== once)) broken.push(`unstable ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
+      if (source.trim()) sources.push(source);
     }
-    // A generator that stops generating is a test that stops testing.
-    expect(checked).toBeGreaterThan(5000);
-    expect(broken).toEqual([]);
-  }, 120000);
+    return sources;
+  })();
+  const FUZZ_PARTS = 6;
+
+  it("generates enough fuzz cases to keep testing", () => {
+    expect(fuzzSources.length).toBeGreaterThan(5000);
+  });
+
+  it.each(Array.from({ length: FUZZ_PARTS }, (_, part) => part))(
+    "survives a deterministic fuzz over urls, links and containers, part %i",
+    (part) => {
+      const size = Math.ceil(fuzzSources.length / FUZZ_PARTS);
+      const broken: string[] = [];
+      for (const source of fuzzSources.slice(part * size, (part + 1) * size)) {
+        if (broken.length >= 5) break;
+        const once = write(source);
+        if (JSON.stringify(linksIn(once)) !== JSON.stringify(linksIn(source))) broken.push(`links ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
+        else if (saidText(once) !== saidText(source)) broken.push(`text ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
+        else if (!doc(once).eq(doc(source))) broken.push(`meaning ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
+        else if (saves(once, 9).some((text) => text !== once)) broken.push(`unstable ${JSON.stringify(source)} -> ${JSON.stringify(once)}`);
+      }
+      expect(broken).toEqual([]);
+    },
+  );
 });
 
 // =============================================================================================
