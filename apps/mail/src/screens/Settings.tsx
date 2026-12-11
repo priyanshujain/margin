@@ -76,7 +76,7 @@ import { useAccounts } from "../store/useAccounts";
 import { useImapConnect } from "../store/useImapConnect";
 import { useMail } from "../store/useMail";
 import { useSettings } from "../store/useSettings";
-import { useSync } from "../store/useSync";
+import { signedOut, useSync } from "../store/useSync";
 import { useTheme } from "../store/useTheme";
 import { notify } from "@margin/core/hooks";
 import { version as builtVersion } from "../../package.json";
@@ -216,10 +216,12 @@ const BASE: readonly string[] = SCOPES;
  * the whole consent and replaces the token. Asking only for the missing one would hand back a grant
  * without the optional scopes this account already had, which is a silent revocation.
  */
+function keptExtras(account: Account): string[] {
+  return [DRIVE_SCOPE, CALENDAR_SCOPE].filter((scope) => holds(account.grantedScopes, scope));
+}
+
 function extrasFor(account: Account, wanted: string): string[] {
-  const optional = [DRIVE_SCOPE, CALENDAR_SCOPE];
-  const keep = optional.filter((scope) => holds(account.grantedScopes, scope));
-  const extras = new Set([...keep, ...(BASE.includes(wanted) ? [] : [wanted])]);
+  const extras = new Set([...keptExtras(account), ...(BASE.includes(wanted) ? [] : [wanted])]);
   return [...extras];
 }
 
@@ -291,6 +293,7 @@ function AccountsSection() {
   const backMail = useImapConnect((s) => s.back);
   const leaveMail = useImapConnect((s) => s.leave);
   const settings = useSettings((s) => s.settings);
+  const statuses = useSync((s) => s.statuses);
 
   const [removing, setRemoving] = useState(false);
   const waiting = phase === "connecting";
@@ -403,6 +406,25 @@ function AccountsSection() {
                     : "Neither IMAP nor SMTP has a way to publish them, so this account only ever sends as its own address."}
                 </span>
               </div>
+              {google && signedOut(statuses, account.id) ? (
+                <div className="set-row">
+                  <span className="lab">Signed out</span>
+                  <span className="val">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={waiting}
+                      onClick={() =>
+                        void grant(account.id, keptExtras(account)).then((ok) => {
+                          if (ok) void useSync.getState().run(account.id);
+                        })
+                      }
+                    >
+                      {waiting ? "Waiting" : "Sign in again"}
+                    </Button>
+                  </span>
+                </div>
+              ) : null}
               {google && missing.length === 0 ? (
                 <div className="set-row">
                   <span className="lab">Permissions</span>

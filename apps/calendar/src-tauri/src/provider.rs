@@ -105,6 +105,10 @@ pub struct EventWrite {
     pub recurrence: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attendees: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_meet: Option<bool>,
 }
 
 impl EventWrite {
@@ -117,7 +121,7 @@ impl EventWrite {
                 })*
             };
         }
-        take!(id, summary, description, location, start, end, recurrence, color);
+        take!(id, summary, description, location, start, end, recurrence, color, attendees, add_meet);
     }
 }
 

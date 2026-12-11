@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use rusqlite::Connection;
 
-use crate::dto::{EventDraft, Instance, Scope};
+use crate::dto::{EventDraft, Instance, Invite, Scope};
 use margin_http::HttpError;
 use crate::provider::{CalendarProvider, EventWrite, RemoteEvent, Version};
 use crate::recur::EditPlan;
@@ -30,7 +30,16 @@ const BATCH: u32 = 20;
 
 // -- local writes ------------------------------------------------------------------------------
 
+#[cfg(test)]
 pub fn create(conn: &Connection, draft: &EventDraft) -> Result<Instance, String> {
+    create_with_invite(conn, draft, &Invite::default())
+}
+
+pub fn create_with_invite(
+    conn: &Connection,
+    draft: &EventDraft,
+    invite: &Invite,
+) -> Result<Instance, String> {
     let calendar = read::calendars(conn)?
         .into_iter()
         .find(|calendar| calendar.id == draft.calendar_id)
@@ -51,7 +60,11 @@ pub fn create(conn: &Connection, draft: &EventDraft) -> Result<Instance, String>
         Some(&id),
         None,
         None,
-        Some(model::draft_write(draft, &id, zone.as_deref(), zone.as_deref())),
+        Some(EventWrite {
+            attendees: (!invite.attendees.is_empty()).then(|| invite.attendees.clone()),
+            add_meet: invite.add_meet.then_some(true),
+            ..model::draft_write(draft, &id, zone.as_deref(), zone.as_deref())
+        }),
         None,
     )?;
     tx.commit()?;

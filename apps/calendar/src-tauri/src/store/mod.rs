@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use rusqlite::Connection;
 
-use crate::dto::Calendar;
+use crate::dto::{Calendar, Person};
 
 /// One connection behind a Mutex. Every caller is either a Tauri command or the sync loop, and
 /// neither is hot enough to want a pool.
@@ -38,6 +38,12 @@ impl Store {
 pub fn calendars_list(store: tauri::State<'_, Store>) -> Result<Vec<Calendar>, String> {
     let conn = store.conn.lock().map_err(|e| e.to_string())?;
     read::calendars(&conn)
+}
+
+#[tauri::command]
+pub fn people_list(store: tauri::State<'_, Store>) -> Result<Vec<Person>, String> {
+    let conn = store.conn.lock().map_err(|e| e.to_string())?;
+    read::people(&conn)
 }
 
 #[tauri::command]

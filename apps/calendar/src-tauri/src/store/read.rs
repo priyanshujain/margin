@@ -1,11 +1,11 @@
 // Row-level reads. Nothing here interprets a timestamp: `masters_overlapping` narrows the rows
 // with a deliberately loose window and `recur` does the exact work.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::dto::{Account, Calendar};
+use crate::dto::{Account, Attendee, Calendar, Person};
 use crate::store::write::EventRow;
 
 /// The window is padded by a day at each end before it touches SQL. All-day rows carry a `start_ms`
@@ -275,4 +275,46 @@ fn map_event(r: &Row<'_>) -> rusqlite::Result<EventRow> {
         color_id: r.get(20)?,
         remote_ref: r.get(21)?,
     })
+}
+
+pub fn people(conn: &Connection) -> Result<Vec<Person>, String> {
+    let own: HashSet<String> = accounts(conn)?.into_iter().map(|a| a.email.to_lowercase()).collect();
+    let mut stmt = conn
+        .prepare("SELECT attendees, COALESCE(start_ms, 0) FROM events WHERE attendees IS NOT NULL AND attendees <> '' AND attendees <> '[]'")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+        .map_err(|e| e.to_string())?;
+    let mut found: HashMap<String, Person> = HashMap::new();
+    for row in rows {
+        let (text, at) = row.map_err(|e| e.to_string())?;
+        let Ok(list) = serde_json::from_str::<Vec<Attendee>>(&text) else {
+            continue;
+        };
+        for a in list {
+            let key = a.email.trim().to_lowercase();
+            if a.is_self || key.is_empty() || own.contains(&key) {
+                continue;
+            }
+            let name = a.display_name.filter(|n| !n.trim().is_empty());
+            let person = found.entry(key).or_insert_with(|| Person {
+                email: a.email.trim().to_string(),
+                name: None,
+                count: 0,
+                last_ms: i64::MIN,
+            });
+            person.count += 1;
+            if at >= person.last_ms {
+                person.last_ms = at;
+                if name.is_some() {
+                    person.name = name;
+                }
+            } else if person.name.is_none() {
+                person.name = name;
+            }
+        }
+    }
+    let mut out: Vec<Person> = found.into_values().collect();
+    out.sort_by(|a, b| b.count.cmp(&a.count).then(b.last_ms.cmp(&a.last_ms)).then(a.email.cmp(&b.email)));
+    Ok(out)
 }

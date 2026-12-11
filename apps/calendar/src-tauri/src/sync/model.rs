@@ -102,6 +102,8 @@ pub fn draft_write(
         end: Some(when(&draft.end, draft.all_day, end_tz)),
         recurrence: (!draft.recurrence.is_empty()).then(|| draft.recurrence.clone()),
         color: draft.color_id.clone().filter(|c| !c.is_empty()),
+        attendees: None,
+        add_meet: None,
     }
 }
 
@@ -125,6 +127,8 @@ pub fn patch_write(
         end: patch.end.as_deref().map(|value| when(value, all_day, end_tz)),
         recurrence: patch.recurrence.clone(),
         color: patch.color_id.clone(),
+        attendees: patch.attendees.clone(),
+        add_meet: patch.add_meet.filter(|add| *add),
     }
 }
 

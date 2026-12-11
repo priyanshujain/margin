@@ -3,6 +3,7 @@
 
 import { create } from "zustand";
 import type { InstanceKey } from "../ipc";
+import type { Guest } from "./GuestField";
 import { useOverlays } from "../store/useOverlays";
 
 /** Everything a new event can be seeded with. Anything absent gets a sensible default. */
@@ -17,6 +18,8 @@ export interface EditorSeed {
   description?: string;
   /** Google's per-event colour id, so a colour picked in quick create survives the hand-off. */
   colorId?: string;
+  guests?: Guest[];
+  addMeet?: boolean;
 }
 
 export type EditorTarget = { mode: "create"; seed: EditorSeed } | { mode: "edit"; key: InstanceKey };

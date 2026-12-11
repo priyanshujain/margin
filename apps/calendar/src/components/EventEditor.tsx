@@ -1,16 +1,16 @@
-// One event, created or edited. Summary, calendar, when, where and the description are writable;
-// attendees and the conference link are not, deliberately, because v1 has no RSVP flow and no
-// scheduling anything.
+// One event, created or edited. Summary, calendar, when, where and the description are writable.
+// On a Google calendar guests can be added and a Meet link attached; there is no RSVP flow.
 //
 // The one genuinely subtle thing here is scope. Saving or deleting an occurrence of a recurring
 // series does something different to the server depending on whether you meant this one, this one
 // and everything after it, or the whole series, so the panel stops and asks. There is no default,
 // because a default is exactly what gets missed.
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { eventCreate, eventDelete, eventUpdate } from "../api/events";
 import { useEscapeLayer } from "@margin/core/hooks";
+import { primaryHeld } from "@margin/core/keys";
 import type { Calendar, EventDraft, EventPatch, Instance, InstanceKey, Scope } from "../ipc";
 import { useAccounts } from "../store/useAccounts";
 import { useDefaultCalendar } from "../store/useDefaultCalendar";
@@ -36,6 +36,8 @@ import {
 } from "./overlayModel";
 import { Confirm, Sheet } from "./overlayShell";
 import { calSlot, eventTitle } from "./GridModel";
+import { GuestField, type Guest } from "./GuestField";
+import { OrganizerPicker, organizerEmail } from "./OrganizerPicker";
 import { useEditor, type EditorSeed, type EditorTarget } from "./useEditor";
 
 const FORM_ID = "event-editor-form";
@@ -43,6 +45,12 @@ const FORM_ID = "event-editor-form";
 const LINK = "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2";
 const REPEAT = "M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3";
 const LOCK = "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4";
+const CLOCK = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2";
+const PEOPLE = "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7.5M19 14a6 6 0 0 1 3 5.2V21";
+const VIDEO = "M3 7h12v10H3zM15 10l6-3v10l-6-3";
+const PIN = "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z";
+const DROP = "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z";
+const TEXT = "M4 6h16M4 11h16M4 16h10";
 
 interface Form {
   summary: string;
@@ -56,6 +64,29 @@ interface Form {
   description: string;
   /** Google's per-event colour id. Empty means the event takes its calendar's colour. */
   colorId: string;
+  guests: Guest[];
+  addMeet: boolean;
+}
+
+function guestsOf(instance: Instance, own: ReadonlySet<string>): Guest[] {
+  const organizer = instance.organizer?.toLowerCase() ?? null;
+  const owns =
+    instance.attendees.length === 0 ||
+    instance.attendees.some((a) => a.self && a.organizer) ||
+    (organizer !== null && own.has(organizer));
+  return instance.attendees.filter((a) => !a.organizer).map((a) => ({
+    email: a.email,
+    name: a.displayName,
+    response: a.responseStatus,
+    organizer: a.organizer,
+    locked: !owns || a.organizer || a.self,
+  }));
+}
+
+function sameGuests(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a.map((email) => email.toLowerCase()));
+  const right = new Set(b.map((email) => email.toLowerCase()));
+  return left.size === right.size && [...left].every((email) => right.has(email));
 }
 
 interface Times {
@@ -66,7 +97,13 @@ interface Times {
   valid: boolean;
 }
 
-function formFor(instance: Instance | null, seed: EditorSeed, anchor: number, fallback: string): Form {
+function formFor(
+  instance: Instance | null,
+  seed: EditorSeed,
+  anchor: number,
+  fallback: string,
+  own: ReadonlySet<string>,
+): Form {
   if (instance) {
     return {
       summary: instance.summary,
@@ -79,6 +116,8 @@ function formFor(instance: Instance | null, seed: EditorSeed, anchor: number, fa
       location: instance.location ?? "",
       description: instance.description ?? "",
       colorId: instance.colorId ?? "",
+      guests: guestsOf(instance, own),
+      addMeet: false,
     };
   }
   const range = defaultRange(anchor);
@@ -96,6 +135,8 @@ function formFor(instance: Instance | null, seed: EditorSeed, anchor: number, fa
     location: seed.location ?? "",
     description: seed.description ?? "",
     colorId: seed.colorId ?? "",
+    guests: seed.guests ?? [],
+    addMeet: seed.addMeet ?? true,
   };
 }
 
@@ -120,7 +161,7 @@ function timesOf(form: Form): Times {
 }
 
 /** Only what moved. An absent field means unchanged; an empty string clears the two that allow it. */
-function patchOf(form: Form, times: Times, instance: Instance): EventPatch {
+function patchOf(form: Form, times: Times, instance: Instance, invites: boolean): EventPatch {
   const patch: EventPatch = {};
   if (form.summary !== instance.summary) patch.summary = form.summary;
   if (form.location !== (instance.location ?? "")) patch.location = form.location;
@@ -128,6 +169,11 @@ function patchOf(form: Form, times: Times, instance: Instance): EventPatch {
   if (form.calendarId !== instance.calendarId) patch.calendarId = form.calendarId;
   // The empty string is meaningful here: it is how the event is put back on its calendar's colour.
   if (form.colorId !== (instance.colorId ?? "")) patch.colorId = form.colorId;
+  const existing = instance.attendees.map((a) => a.email);
+  const host = instance.attendees.filter((a) => a.organizer).map((a) => a.email);
+  const wanted = [...host, ...form.guests.map((g) => g.email)];
+  if (invites && !sameGuests(existing, wanted)) patch.attendees = wanted;
+  if (invites && form.addMeet && !instance.conference) patch.addMeet = true;
 
   // The panel holds the inclusive last day of an all-day event, so compare like with like.
   const wasEnd = instance.allDay ? parseDateOnly(allDayEndInput(instance.endMs)) : instance.endMs;
@@ -199,19 +245,56 @@ function EditorPanel({ target, defaultCalendarId }: EditorPanelProps) {
     writable[0]?.id ??
     "";
 
+  const accounts = useAccounts((s) => s.accounts);
   const [form, setForm] = useState<Form>(() =>
-    formFor(instance, target.mode === "create" ? target.seed : {}, anchor, fallback),
+    formFor(
+      instance,
+      target.mode === "create" ? target.seed : {},
+      anchor,
+      fallback,
+      new Set(accounts.map((a) => a.email.toLowerCase())),
+    ),
   );
+  const latest = useRef(form);
   const [ask, setAsk] = useState<{ action: "save" | "delete" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [titleError, setTitleError] = useState(false);
+  const titleInput = useRef<HTMLInputElement | null>(null);
+  const formElement = useRef<HTMLFormElement | null>(null);
 
   // The swatch for "same as calendar" previews the calendar it would follow, drawn in the slot
   // that calendar's dot is drawn in everywhere else rather than in the hex Google stores.
   const chosen = calendars.find((c) => c.id === form.calendarId) ?? null;
+  const invites =
+    !!chosen &&
+    accounts.find((a) => a.id === chosen.accountId)?.provider === "google" &&
+    (!instance || instance.calendarId === form.calendarId);
   const calendarColor = chosen
     ? `var(--hue-${calSlot(chosen.colorHex, chosen.id)})`
     : "var(--line-strong)";
+  const hostAttendee = instance?.attendees.find((a) => a.organizer) ?? null;
+  const hostEmail = hostAttendee?.email ?? organizerEmail(accounts, chosen);
+  const organizer: Guest | null = hostEmail
+    ? { email: hostEmail, name: hostAttendee?.displayName ?? null, response: hostAttendee?.responseStatus }
+    : null;
+  const hasGuests = (instance?.attendees.length ?? 0) > 0;
+  const hostCalendar = calendars.find((c) => c.id === instance?.calendarId) ?? null;
+  const organizers = hasGuests && hostCalendar ? writable.filter((c) => c.accountId === hostCalendar.accountId) : writable;
 
+  const pickOrganizer = (calendarId: string) => {
+    const next = calendars.find((c) => c.id === calendarId) ?? null;
+    const email = organizerEmail(accounts, next)?.toLowerCase();
+    set("calendarId", calendarId);
+    if (email) set("guests", latest.current.guests.filter((g) => g.email.toLowerCase() !== email));
+  };
+
+  const conference = instance?.conference?.uri
+    ? {
+        uri: instance.conference.uri,
+        label: instance.conference.label || instance.conference.uri,
+        name: instance.conference.kind === "hangoutsMeet" ? "Google Meet" : "call",
+      }
+    : null;
   const recurring = instance?.recurring ?? false;
   const readOnly = instance?.readOnly ?? false;
   const times = timesOf(form);
@@ -219,8 +302,10 @@ function EditorPanel({ target, defaultCalendarId }: EditorPanelProps) {
 
   useEscapeLayer(scopeStep, () => setAsk(null));
 
-  const set = <K extends keyof Form>(field: K, value: Form[K]) =>
-    setForm((prev) => ({ ...prev, [field]: value }));
+  const set = <K extends keyof Form>(field: K, value: Form[K]) => {
+    latest.current = { ...latest.current, [field]: value };
+    setForm(latest.current);
+  };
 
   const close = () => {
     setAsk(null);
@@ -238,22 +323,28 @@ function EditorPanel({ target, defaultCalendarId }: EditorPanelProps) {
         await eventDelete(key, scope);
         notify("Event deleted");
       } else if (key && instance) {
-        const patch = patchOf(form, times, instance);
+        const now = latest.current;
+        const patch = patchOf(now, timesOf(now), instance, invites);
         if (Object.keys(patch).length > 0) await eventUpdate(key, patch, scope);
       } else {
+        const now = latest.current;
+        const when = timesOf(now);
         const draft: EventDraft = {
-          calendarId: form.calendarId,
-          summary: form.summary.trim() || "Untitled",
-          description: form.description || null,
-          location: form.location || null,
-          start: times.start,
-          end: times.end,
-          allDay: form.allDay,
+          calendarId: now.calendarId,
+          summary: now.summary.trim(),
+          description: now.description || null,
+          location: now.location || null,
+          start: when.start,
+          end: when.end,
+          allDay: now.allDay,
           // Absent rather than empty when it follows the calendar, which is what the wire reads
           // as no override.
-          ...(form.colorId ? { colorId: form.colorId } : {}),
+          ...(now.colorId ? { colorId: now.colorId } : {}),
         };
-        await eventCreate(draft);
+        const host = organizerEmail(accounts, calendars.find((c) => c.id === now.calendarId) ?? null)?.toLowerCase();
+        const attendees = invites ? now.guests.map((g) => g.email).filter((email) => email.toLowerCase() !== host) : [];
+        const addMeet = invites && now.addMeet;
+        await eventCreate(draft, attendees.length > 0 || addMeet ? { attendees, addMeet } : undefined);
       }
       void useCalendarView.getState().load();
       close();
@@ -267,9 +358,28 @@ function EditorPanel({ target, defaultCalendarId }: EditorPanelProps) {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!times.valid || !form.calendarId || busy) return;
+    const now = latest.current;
+    if (!now.summary.trim()) {
+      setTitleError(true);
+      titleInput.current?.focus();
+      return;
+    }
+    if (!timesOf(now).valid || !now.calendarId || busy) return;
     if (recurring) setAsk({ action: "save" });
     else void run("save", "this");
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    e.stopPropagation();
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (primaryHeld(e)) {
+      e.preventDefault();
+      formElement.current?.requestSubmit();
+      return;
+    }
+    const field = e.target as HTMLElement;
+    if (field.tagName === "TEXTAREA" || field.tagName === "BUTTON") return;
+    e.preventDefault();
   };
 
   if (scopeStep && ask) {
@@ -394,118 +504,192 @@ function EditorPanel({ target, defaultCalendarId }: EditorPanelProps) {
         </>
       }
     >
-      <form id={FORM_ID} className="editor" onSubmit={onSubmit} onKeyDown={(e) => e.stopPropagation()}>
-        <label className="field">
-          <span className="field-label">Summary</span>
+      <form id={FORM_ID} ref={formElement} className="editor" onSubmit={onSubmit} onKeyDown={onKeyDown}>
+        <div className="editor-head">
           <input
-            className="field-input"
+            ref={titleInput}
+            className="editor-title"
             value={form.summary}
-            placeholder="Untitled"
+            placeholder="Add a title"
+            aria-label="Title"
+            aria-invalid={titleError || undefined}
+            aria-describedby={titleError ? "editor-title-error" : undefined}
+            data-invalid={titleError ? "" : undefined}
             data-autofocus=""
-            onChange={(e) => set("summary", e.target.value)}
+            autoComplete="off"
+            onChange={(e) => {
+              set("summary", e.target.value);
+              if (e.target.value.trim()) setTitleError(false);
+            }}
           />
-        </label>
-
-        <label className="field">
-          <span className="field-label">Calendar</span>
-          <select
-            className="field-select"
-            value={form.calendarId}
-            onChange={(e) => set("calendarId", e.target.value)}
-          >
-            {writable.length === 0 && <option value="">Nothing you can write to</option>}
-            {writable.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.summary || "Untitled"}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="field">
-          <span className="field-label">Colour</span>
-          <ColorPicker
-            value={form.colorId || null}
-            onChange={(colorId) => set("colorId", colorId ?? "")}
-            calendarColor={calendarColor}
-          />
+          {titleError && (
+            <span className="field-hint" data-error="" id="editor-title-error" role="alert">
+              Give the event a title first.
+            </span>
+          )}
         </div>
 
-        <div className="field">
-          <span className="field-label">When</span>
-          <div className="field-row">
-            <input
-              type="date"
-              className="field-input"
-              value={form.startDate}
-              onChange={(e) => set("startDate", e.target.value)}
-            />
-            {!form.allDay && (
+        <div className="editor-row">
+          <span className="editor-icon" title="When">
+            <Icon d={CLOCK} size={16} />
+          </span>
+          <div className="editor-body">
+            <div className="field-row">
               <input
-                type="time"
+                type="date"
                 className="field-input"
-                value={form.startTime}
-                onChange={(e) => set("startTime", e.target.value)}
+                aria-label="Start date"
+                value={form.startDate}
+                onChange={(e) => set("startDate", e.target.value)}
               />
+              {!form.allDay && (
+                <input
+                  type="time"
+                  className="field-input"
+                  aria-label="Start time"
+                  value={form.startTime}
+                  onChange={(e) => set("startTime", e.target.value)}
+                />
+              )}
+              <span className="field-to">to</span>
+              <input
+                type="date"
+                className="field-input"
+                aria-label="End date"
+                value={form.endDate}
+                onChange={(e) => set("endDate", e.target.value)}
+              />
+              {!form.allDay && (
+                <input
+                  type="time"
+                  className="field-input"
+                  aria-label="End time"
+                  value={form.endTime}
+                  onChange={(e) => set("endTime", e.target.value)}
+                />
+              )}
+            </div>
+            <label className="field-check">
+              <input type="checkbox" checked={form.allDay} onChange={(e) => set("allDay", e.target.checked)} />
+              All day
+            </label>
+            {!times.valid && (
+              <span className="field-hint" data-error="">
+                That ends before it starts.
+              </span>
             )}
-            <span className="field-to">to</span>
-            <input
-              type="date"
-              className="field-input"
-              value={form.endDate}
-              onChange={(e) => set("endDate", e.target.value)}
-            />
-            {!form.allDay && (
-              <input
-                type="time"
-                className="field-input"
-                value={form.endTime}
-                onChange={(e) => set("endTime", e.target.value)}
-              />
+            {recurring && (
+              <span className="field-hint">
+                <Icon d={REPEAT} size={13} />
+                Repeats, so saving will ask what the change applies to.
+              </span>
             )}
           </div>
-          <label className="field-check">
-            <input
-              type="checkbox"
-              checked={form.allDay}
-              onChange={(e) => set("allDay", e.target.checked)}
-            />
-            All day
-          </label>
-          {!times.valid && (
-            <span className="field-hint" data-error="">
-              That ends before it starts.
-            </span>
-          )}
-          {recurring && (
-            <span className="field-hint">
-              <Icon d={REPEAT} size={13} />
-              Repeats, so saving will ask what the change applies to.
-            </span>
-          )}
         </div>
 
-        <label className="field">
-          <span className="field-label">Location</span>
-          <input
-            className="field-input"
-            value={form.location}
-            placeholder="Somewhere"
-            onChange={(e) => set("location", e.target.value)}
-          />
-        </label>
+        <div className="editor-row">
+          <span className="editor-icon" title="Organizer and guests">
+            <Icon d={PEOPLE} size={16} />
+          </span>
+          <div className="editor-body">
+            <OrganizerPicker
+              calendars={organizers}
+              accounts={accounts}
+              value={form.calendarId}
+              color={calendarColor}
+              label={hasGuests ? "Calendar" : "Organizer"}
+              onChange={pickOrganizer}
+            />
+            {(invites || form.guests.length > 0) && (
+              <GuestField
+                guests={form.guests}
+                organizer={organizer}
+                onChange={(guests) => set("guests", guests)}
+                readOnly={!invites}
+              />
+            )}
+            {instance && instance.attendees.length > 0 && (
+              <span className="field-hint">{attendeeTally(instance.attendees)}</span>
+            )}
+          </div>
+        </div>
 
-        <label className="field">
-          <span className="field-label">Description</span>
-          <textarea
-            className="field-textarea"
-            rows={3}
-            value={form.description}
-            onChange={(e) => set("description", e.target.value)}
-          />
-        </label>
+        {(conference || invites) && (
+          <div className="editor-row">
+            <span className="editor-icon" title="Video call">
+              <Icon d={VIDEO} size={16} />
+            </span>
+            <div className="editor-body">
+              {conference ? (
+                <div className="editor-meet">
+                  <button
+                    type="button"
+                    className="button"
+                    data-size="md"
+                    data-variant="primary"
+                    onClick={() => openUrl(conference.uri).catch(() => {})}
+                  >
+                    Join {conference.name}
+                  </button>
+                  <span className="editor-meet-link">{conference.label}</span>
+                </div>
+              ) : (
+                <label className="field-check">
+                  <input
+                    type="checkbox"
+                    checked={form.addMeet}
+                    onChange={(e) => set("addMeet", e.target.checked)}
+                  />
+                  Add Google Meet video call
+                </label>
+              )}
+            </div>
+          </div>
+        )}
 
-        {instance && <Guests instance={instance} />}
+        <div className="editor-row">
+          <span className="editor-icon" title="Location">
+            <Icon d={PIN} size={16} />
+          </span>
+          <div className="editor-body">
+            <input
+              className="field-input"
+              value={form.location}
+              placeholder="Add location"
+              aria-label="Location"
+              onChange={(e) => set("location", e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="editor-row">
+          <span className="editor-icon" title="Description">
+            <Icon d={TEXT} size={16} />
+          </span>
+          <div className="editor-body">
+            <textarea
+              className="field-textarea"
+              rows={4}
+              value={form.description}
+              placeholder="Add description"
+              aria-label="Description"
+              onChange={(e) => set("description", e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="editor-row" data-secondary="">
+          <span className="editor-icon" title="Colour">
+            <Icon d={DROP} size={16} />
+          </span>
+          <div className="editor-body editor-meta">
+            <ColorPicker
+              value={form.colorId || null}
+              onChange={(colorId) => set("colorId", colorId ?? "")}
+              calendarColor={calendarColor}
+            />
+          </div>
+        </div>
       </form>
     </Sheet>
   );
@@ -520,7 +704,7 @@ const SCOPES: [Scope, string, string][] = [
 const nameOf = (calendars: readonly Calendar[], id: string): string =>
   calendars.find((c) => c.id === id)?.summary || "Unknown calendar";
 
-/** Read-only on purpose: no RSVP, no availability finder and no scheduling links in v1. */
+/** The guests and call already on the event. No RSVP, no availability finder. */
 function Guests({ instance }: { instance: Instance }) {
   const tally = attendeeTally(instance.attendees);
   const uri = instance.conference?.uri ?? null;

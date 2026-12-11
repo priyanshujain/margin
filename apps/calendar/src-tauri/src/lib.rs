@@ -240,6 +240,7 @@ pub fn run() {
             google::account_disconnect,
             store::calendars_list,
             store::calendar_set_selected,
+            store::people_list,
             local::calendar_create,
             local::calendar_delete,
             subscribe::ics_subscribe,

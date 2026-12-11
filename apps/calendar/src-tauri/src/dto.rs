@@ -97,6 +97,15 @@ pub struct Instance {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub email: String,
+    pub name: Option<String>,
+    pub count: u32,
+    pub last_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EventDraft {
     pub calendar_id: String,
     pub summary: String,
@@ -111,6 +120,16 @@ pub struct EventDraft {
     /// Calendar's event colour, 1 to 11. Absent means follow the calendar.
     #[serde(default)]
     pub color_id: Option<String>,
+}
+
+/// Guests and a call for a new event, kept beside the draft. Google only.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invite {
+    #[serde(default)]
+    pub attendees: Vec<String>,
+    #[serde(default)]
+    pub add_meet: bool,
 }
 
 /// An absent field means unchanged. An empty string on `description` or `location` clears it.
@@ -136,6 +155,11 @@ pub struct EventPatch {
     /// An empty string clears it back to the calendar's colour.
     #[serde(default)]
     pub color_id: Option<String>,
+    /// The full guest list, replacing the old one. Google only.
+    #[serde(default)]
+    pub attendees: Option<Vec<String>>,
+    #[serde(default)]
+    pub add_meet: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

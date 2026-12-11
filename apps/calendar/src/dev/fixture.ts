@@ -7,7 +7,7 @@
 //
 // Anchored to the current week at call time, so `pnpm dev` always has something on screen.
 
-import { EVENT_COLORS, type Account, type Calendar, type Instance } from "../ipc";
+import { EVENT_COLORS, type Account, type Calendar, type Instance, type Person } from "../ipc";
 
 const DAY = 86_400_000;
 
@@ -220,3 +220,13 @@ export function devInstances(from: number, to: number): Instance[] {
   const selected = new Set(devCalendars.filter((c) => c.selected).map((c) => c.id));
   return out.filter((i) => selected.has(i.calendarId) && i.endMs > from && i.startMs < to);
 }
+
+export const devPeople: Person[] = [
+  { email: "sam.patel@example.com", name: "Sam Patel", count: 42, lastMs: Date.now() - 86_400_000 },
+  { email: "riya.shah@example.com", name: "Riya Shah", count: 31, lastMs: Date.now() - 2 * 86_400_000 },
+  { email: "dev.kumar@example.com", name: "Dev Kumar", count: 18, lastMs: Date.now() - 5 * 86_400_000 },
+  { email: "ana.rao@example.com", name: "Ana Rao", count: 12, lastMs: Date.now() - 9 * 86_400_000 },
+  { email: "jo.mehta@example.com", name: "Jo Mehta", count: 9, lastMs: Date.now() - 3 * 86_400_000 },
+  { email: "samira@studio.example", name: "Samira Khan", count: 4, lastMs: Date.now() - 20 * 86_400_000 },
+  { email: "ops@example.com", name: null, count: 3, lastMs: Date.now() - 40 * 86_400_000 },
+];

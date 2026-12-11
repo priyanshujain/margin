@@ -14,7 +14,7 @@ import { useCalendarView } from "../store/useCalendarView";
 import { notify } from "@margin/core/hooks";
 import { startOfDay, toDateOnly } from "../time";
 import { ColorPicker, type ColorChoice } from "./ColorPicker";
-import { MIN_EVENT_MINUTES, calSlot, vars } from "./GridModel";
+import { MIN_EVENT_MINUTES, calSlot } from "./GridModel";
 import { useGrid } from "./GridStore";
 import { fromDateTime, toTimeOnly } from "./overlayModel";
 import {
@@ -27,6 +27,8 @@ import {
   type Side,
   type Slot,
 } from "./QuickCreateModel";
+import { GuestField, type Guest } from "./GuestField";
+import { OrganizerPicker, organizerEmail } from "./OrganizerPicker";
 import { useEditor } from "./useEditor";
 
 export interface QuickCreateCardProps {
@@ -65,6 +67,11 @@ export function QuickCreateCard({
   const [note, setNote] = useState("");
   const [color, setColor] = useState<ColorChoice>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [guests, setGuestState] = useState<Guest[]>([]);
+  const latestGuests = useRef<Guest[]>([]);
+  const [meet, setMeet] = useState(true);
+  const [titleError, setTitleError] = useState(false);
+  const accounts = useAccounts((s) => s.accounts);
   const title = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -75,6 +82,20 @@ export function QuickCreateCard({
   const wanted = picked ?? defaultCalendar(calendars, preferred)?.id ?? null;
   const target = options.find((c) => c.id === wanted) ?? null;
 
+  const invites = !!target && accounts.find((a) => a.id === target.accountId)?.provider === "google";
+  const setGuests = (next: Guest[]) => {
+    latestGuests.current = next;
+    setGuestState(next);
+  };
+  const addMeet = invites && meet;
+  const hostEmail = organizerEmail(accounts, target);
+  const organizer: Guest | null = hostEmail ? { email: hostEmail } : null;
+
+  function pickOrganizer(calendarId: string) {
+    setPicked(calendarId);
+    const email = organizerEmail(accounts, options.find((c) => c.id === calendarId) ?? null)?.toLowerCase();
+    if (email) setGuests(latestGuests.current.filter((g) => g.email.toLowerCase() !== email));
+  }
   const summary = text.trim();
   const location = where.trim() || null;
   const description = note.trim() || null;
@@ -83,7 +104,7 @@ export function QuickCreateCard({
     : "var(--line-strong)";
   const minutes = minutesOf(slot);
   const elsewhere = startOfDay(slot.startMs) !== dayStart;
-  const ready = target !== null && summary.length > 0 && !saving;
+  const ready = target !== null && !saving;
 
   const warning = target ? null : "No calendar here can be written to.";
 
@@ -93,6 +114,15 @@ export function QuickCreateCard({
 
   async function create() {
     if (!target || !ready) return;
+    if (!summary) {
+      setTitleError(true);
+      title.current?.focus();
+      return;
+    }
+    const host = hostEmail?.toLowerCase();
+    const attendees = invites
+      ? latestGuests.current.map((g) => g.email).filter((email) => email.toLowerCase() !== host)
+      : [];
     useGrid.getState().setSaving(true);
     try {
       await eventCreate(
@@ -103,6 +133,7 @@ export function QuickCreateCard({
           description,
           colorId: color,
         }),
+        attendees.length > 0 || addMeet ? { attendees, addMeet } : undefined,
       );
       onClose();
       void useCalendarView.getState().load();
@@ -130,24 +161,22 @@ export function QuickCreateCard({
       location: location ?? undefined,
       description: description || undefined,
       colorId: color ?? undefined,
+      guests: invites ? latestGuests.current : undefined,
+      addMeet: invites ? meet : undefined,
     });
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     e.stopPropagation();
-    if (e.key !== "Enter") return;
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     if (primaryHeld(e)) {
       e.preventDefault();
       expand();
       return;
     }
-    // A swatch is a button, so Enter on one would pick the colour it has already picked and the
-    // card would sit there. Enter means create here, as it does from every field but the
-    // description, where a new line is the only thing it can sensibly mean.
-    if ((e.target as HTMLElement).getAttribute("role") === "radio") {
-      e.preventDefault();
-      void create();
-    }
+    const field = e.target as HTMLElement;
+    if (field === title.current || field.tagName === "TEXTAREA" || field.tagName === "BUTTON") return;
+    e.preventDefault();
   }
 
   return (
@@ -169,13 +198,24 @@ export function QuickCreateCard({
         ref={title}
         className="quick-create-title"
         value={text}
-        placeholder="New event"
+        placeholder="Add a title"
         aria-label="Title"
+        aria-invalid={titleError || undefined}
+        aria-describedby={titleError ? "quick-create-title-error" : undefined}
+        data-invalid={titleError ? "" : undefined}
         autoComplete="off"
         spellCheck={false}
         disabled={saving}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (e.target.value.trim()) setTitleError(false);
+        }}
       />
+      {titleError && (
+        <p className="quick-create-error" id="quick-create-title-error" role="alert">
+          Give the event a title first.
+        </p>
+      )}
 
       <div className="quick-create-when">
         {slot.allDay ? (
@@ -235,52 +275,54 @@ export function QuickCreateCard({
         </button>
       </div>
 
-      <div className="quick-create-where">
-        <span className="quick-create-dot" style={vars({ "--cal": calendarColor })} />
-        <select
-          className="quick-create-calendar"
-          value={target?.id ?? ""}
-          aria-label="Calendar"
-          disabled={saving || options.length === 0}
-          onChange={(e) => setPicked(e.target.value)}
-        >
-          {options.length === 0 && <option value="">Nothing you can write to</option>}
-          {options.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.summary || "Untitled"}
-            </option>
-          ))}
-        </select>
-        <input
-          className="quick-create-place"
-          value={where}
-          placeholder="Where"
-          aria-label="Location"
-          autoComplete="off"
-          disabled={saving}
-          onChange={(e) => setWhere(e.target.value)}
-        />
-      </div>
+      <OrganizerPicker
+        calendars={options}
+        accounts={accounts}
+        value={target?.id ?? ""}
+        color={calendarColor}
+        onChange={pickOrganizer}
+        disabled={saving}
+        size="card"
+      />
 
-      <div className="quick-create-colour">
-        <span className="quick-create-label">Colour</span>
-        <ColorPicker
-          value={color}
-          onChange={setColor}
-          calendarColor={calendarColor}
-          disabled={saving}
-        />
-      </div>
+      {invites && (
+        <div className="quick-create-guests">
+          <GuestField guests={guests} organizer={organizer} onChange={setGuests} disabled={saving} size="card" />
+          <label className="quick-create-meet" data-on={meet ? "" : undefined}>
+            <input
+              type="checkbox"
+              checked={meet}
+              disabled={saving}
+              onChange={(e) => setMeet(e.target.checked)}
+            />
+            Google Meet
+          </label>
+        </div>
+      )}
+
+      <input
+        className="quick-create-place"
+        value={where}
+        placeholder="Add location"
+        aria-label="Location"
+        autoComplete="off"
+        disabled={saving}
+        onChange={(e) => setWhere(e.target.value)}
+      />
 
       <textarea
         className="quick-create-note"
         value={note}
-        rows={3}
-        placeholder="Description"
+        rows={2}
+        placeholder="Add description"
         aria-label="Description"
         disabled={saving}
         onChange={(e) => setNote(e.target.value)}
       />
+
+      <div className="quick-create-meta">
+        <ColorPicker value={color} onChange={setColor} calendarColor={calendarColor} disabled={saving} />
+      </div>
 
       {warning && <p className="quick-create-warning">{warning}</p>}
 

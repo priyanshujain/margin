@@ -36,6 +36,17 @@
   white-space: nowrap;
 }
 
+button.sync-note {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--t-1);
+  color: var(--ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* What is happening, in the quietest voice the header has. Sentence case rather than the note's
    small caps, because this is a sentence and not a label, and it is a line to notice out of the
    corner of an eye rather than one to read. It ellipsises rather than wrapping: the header is one

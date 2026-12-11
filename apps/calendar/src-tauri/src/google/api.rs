@@ -156,6 +156,15 @@ fn events_params() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// Guests hear about a write only when it changes who is invited or adds a call.
+fn write_params(body: &serde_json::Value) -> Vec<(&'static str, &'static str)> {
+    let invites = body.get("attendees").is_some() || body.get("conferenceData").is_some();
+    vec![
+        ("conferenceDataVersion", "1"),
+        ("sendUpdates", if invites { "all" } else { "none" }),
+    ]
+}
+
 fn calendar_params() -> Vec<(&'static str, &'static str)> {
     vec![
         ("showDeleted", "true"),
@@ -226,7 +235,10 @@ pub async fn events_insert(
 ) -> Result<RawEvent, HttpError> {
     with_retry_no_replay(|| async {
         let resp = HTTP
-            .post(format!("{BASE}/calendars/{}/events", path_segment(calendar_id)))
+            .post(url_with(
+                &format!("{BASE}/calendars/{}/events", path_segment(calendar_id)),
+                &write_params(body),
+            ))
             .bearer_auth(access_token)
             .json(body)
             .send()
@@ -250,10 +262,13 @@ pub async fn events_patch(
 ) -> Result<RawEvent, HttpError> {
     with_retry_no_replay(|| async {
         let mut request = HTTP
-            .patch(format!(
-                "{BASE}/calendars/{}/events/{}",
-                path_segment(calendar_id),
-                path_segment(event_id)
+            .patch(url_with(
+                &format!(
+                    "{BASE}/calendars/{}/events/{}",
+                    path_segment(calendar_id),
+                    path_segment(event_id)
+                ),
+                &write_params(body),
             ))
             .bearer_auth(access_token)
             .json(body);

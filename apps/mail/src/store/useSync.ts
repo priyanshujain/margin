@@ -175,6 +175,12 @@ export function trouble(statuses: SyncStatus[], accountId: string | null): strin
  */
 const ACTIONABLE = new Set(["Signed out", "Needs permission"]);
 
+export function signedOut(statuses: SyncStatus[], accountId: string): boolean {
+  return statuses.some(
+    (s) => s.accountId === accountId && STUCK.has(s.phase) && s.message === "Signed out",
+  );
+}
+
 /**
  * Whether a status is worth a toast, and what the toast says. `last` is what was last said for
  * this account; the same trouble reported at the end of every pass is said once, and a pass that

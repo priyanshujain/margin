@@ -117,6 +117,22 @@ export interface EventPatch {
   recurrence?: string[];
   /** An empty string clears it back to the calendar's colour. */
   colorId?: string;
+  /** The full guest list, replacing the old one. Google only. */
+  attendees?: string[];
+  addMeet?: boolean;
+}
+
+/** Guests and a call for a new event. Google only. */
+export interface Invite {
+  attendees: string[];
+  addMeet: boolean;
+}
+
+export interface Person {
+  email: string;
+  name: string | null;
+  count: number;
+  lastMs: number;
 }
 
 export type Scope = "this" | "following" | "all";

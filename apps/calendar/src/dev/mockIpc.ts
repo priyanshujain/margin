@@ -16,7 +16,7 @@ import {
   type InstanceKey,
   type SyncStatus,
 } from "../ipc";
-import { devAccounts, devCalendars, devInstances } from "./fixture";
+import { devAccounts, devCalendars, devInstances, devPeople } from "./fixture";
 
 const calendars: Calendar[] = devCalendars.map((c) => ({ ...c }));
 const accounts: Account[] = devAccounts.map((a) => ({ ...a }));
@@ -69,6 +69,8 @@ export async function mockCall<T>(command: string, args?: Record<string, unknown
       return (firstRun() ? accounts.filter((a) => a.provider !== "google") : accounts) as unknown as T;
     case "calendars_list":
       return (firstRun() ? localCalendars : [...localCalendars.slice(1), ...calendars]) as unknown as T;
+    case "people_list":
+      return devPeople as unknown as T;
     case "calendar_create": {
       const name = (a.name as unknown as string).trim();
       if (!name) throw new Error("A calendar needs a name.");

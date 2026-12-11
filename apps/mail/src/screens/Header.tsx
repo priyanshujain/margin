@@ -114,7 +114,11 @@ export function Header() {
             in their own grid column and the buttons are right-aligned in theirs, so this can grow
             and shrink all day without moving anything a hand is aiming at. What is wrong wins over
             what is happening, and neither is ever a spinner, a bar or something to click. */}
-        {note ? (
+        {note === "Signed out" ? (
+          <button type="button" className="sync-note" onClick={() => useSettings.getState().show()}>
+            Signed out, sign in again
+          </button>
+        ) : note ? (
           <span className="sync-note" data-tauri-drag-region>
             {note}
           </span>

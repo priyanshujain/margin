@@ -207,6 +207,21 @@ pub fn body(write: &EventWrite) -> Value {
             if value.is_empty() { Value::Null } else { json!(value) },
         );
     }
+    if let Some(guests) = &write.attendees {
+        let list: Vec<Value> = guests.iter().map(|email| json!({ "email": email })).collect();
+        body.insert("attendees".to_string(), Value::Array(list));
+    }
+    if write.add_meet == Some(true) {
+        body.insert(
+            "conferenceData".to_string(),
+            json!({
+                "createRequest": {
+                    "requestId": crate::sync::model::new_event_id(),
+                    "conferenceSolutionKey": { "type": "hangoutsMeet" }
+                }
+            }),
+        );
+    }
     Value::Object(body)
 }
 
@@ -293,6 +308,13 @@ pub fn write_from_body(body: &Value) -> EventWrite {
                 .map(str::to_string)
                 .collect()
         }),
+        attendees: body.get("attendees").and_then(Value::as_array).map(|list| {
+            list.iter()
+                .filter_map(|guest| guest.get("email").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect()
+        }),
+        add_meet: body.get("conferenceData").map(|_| true),
         color: match body.get("colorId") {
             Some(Value::Null) => Some(String::new()),
             Some(value) => value.as_str().map(str::to_string),

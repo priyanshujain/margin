@@ -340,11 +340,16 @@ pub async fn sync_status(state: tauri::State<'_, SyncState>) -> Result<SyncStatu
 }
 
 #[tauri::command]
-pub async fn event_create(app: tauri::AppHandle, draft: EventDraft) -> Result<Instance, String> {
+pub async fn event_create(
+    app: tauri::AppHandle,
+    draft: EventDraft,
+    invite: Option<crate::dto::Invite>,
+) -> Result<Instance, String> {
     let store = app
         .try_state::<Store>()
         .ok_or("the local store is not open")?;
-    let instance = with_conn(&store, |conn| push::create(conn, &draft))
+    let invite = invite.unwrap_or_default();
+    let instance = with_conn(&store, |conn| push::create_with_invite(conn, &draft, &invite))
         .inspect_err(|e| margin_log::note("event", &format!("create in {} failed: {e}", draft.calendar_id)))?;
     margin_log::note("event", &format!("create in {} queued: {}", draft.calendar_id, instance.event_id));
     note_pending(&app, &store);
