@@ -252,3 +252,14 @@ jobs:
               --notes "Rolling updater manifest. The app downloads live on the versioned releases."
           fi
           gh release upload "$CHANNEL" --repo "$REPO" latest.json --clobber
+
+  nix-darwin:
+    needs: [prepare, publish]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: cachix/install-nix-action@v31
+      - name: Pin the macOS package to this release
+        run: tools/nix/pin-darwin.sh docs ${{ needs.prepare.outputs.version }} Margin.Docs margin-docs
