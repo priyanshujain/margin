@@ -14,7 +14,7 @@ pin="apps/$app/nix/darwin.json"
 jq -n --arg v "$version" --arg h "$hash" '{version: $v, hash: $h}' > "$pin"
 cat "$pin"
 
-nix build ".#$package" --print-build-logs
+NIXPKGS_ALLOW_UNFREE=1 nix build --impure ".#$package" --print-build-logs
 
 git config user.name "github-actions[bot]"
 git config user.email "github-actions[bot]@users.noreply.github.com"
