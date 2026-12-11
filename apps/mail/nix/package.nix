@@ -33,7 +33,10 @@ stdenv.mkDerivation {
   inherit (release) version;
 
   src = fetchurl {
-    url = "https://github.com/priyanshujain/margin-mail/releases/download/v${release.version}/Margin.Mail_${release.version}_amd64.deb";
+    urls = [
+      "https://github.com/priyanshujain/margin/releases/download/mail-v${release.version}/Margin.Mail_${release.version}_amd64.deb"
+      "https://github.com/priyanshujain/margin-mail/releases/download/v${release.version}/Margin.Mail_${release.version}_amd64.deb"
+    ];
     inherit (release) hash;
   };
 
