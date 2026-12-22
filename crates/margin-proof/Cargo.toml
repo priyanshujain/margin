@@ -15,4 +15,4 @@ spellbook = "0.4"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSSpellChecker"] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSRange", "NSTextCheckingResult"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSRange", "NSTextCheckingResult"] }

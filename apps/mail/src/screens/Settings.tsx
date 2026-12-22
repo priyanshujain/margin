@@ -1727,7 +1727,7 @@ function WritingSection() {
       <div className="set-field">
         <Toggle checked={settings.grammarEnabled} label="Check grammar"
           disabled={!isMacDesktop}
-          note="Use macOS grammar suggestions while writing."
+          note="Underline grammar problems while writing. Checked on this device."
           onChange={(grammarEnabled) => void save({ grammarEnabled })} />
       </div>
       <div className="set-field">

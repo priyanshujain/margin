@@ -14,6 +14,10 @@ import "@margin/core/ui";
 
 import App from "./App";
 import { logNote } from "./api/log";
+import { call } from "./ipc";
+import { configureProofing, proofApi } from "@margin/core/editor/proofing";
+
+configureProofing({ prefix: "margin-mail", api: proofApi(call) });
 
 // Whatever the webview would otherwise say only to a developer console nobody has open. Same
 // file as the engine's failures, so the log reads as one account of what went wrong.

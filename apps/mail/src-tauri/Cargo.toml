@@ -18,6 +18,7 @@ margin-google = { path = "../../../crates/margin-google" }
 margin-http = { path = "../../../crates/margin-http" }
 margin-log = { path = "../../../crates/margin-log", features = ["tauri"] }
 margin-oauth = { path = "../../../crates/margin-oauth", features = ["tauri"] }
+margin-proof = { path = "../../../crates/margin-proof" }
 margin-secrets = { path = "../../../crates/margin-secrets" }
 margin-shell = { path = "../../../crates/margin-shell" }
 margin-sqlite = { path = "../../../crates/margin-sqlite" }
@@ -176,3 +177,10 @@ block2 = "0.6"
 [dev-dependencies]
 tempfile = "3"
 chacha20poly1305 = "0.11"
+
+[patch.crates-io]
+burn-cuda = { path = "../../../crates/margin-proof/stubs/burn-cuda" }
+cubecl-cpu = { path = "../../../crates/margin-proof/stubs/cubecl-cpu" }
+
+[profile.dev.package."*"]
+opt-level = 3

@@ -420,6 +420,7 @@ function grammarOf(value: unknown): ProofTarget["grammar"] {
 function openFor(view: EditorView, hit: Decoration, fromKeyboard: boolean): boolean {
   const spec = hit.spec as { word?: unknown; suggestions?: unknown; grammar?: unknown };
   if (typeof spec.word !== "string") return false;
+  activeView = view;
 
   const start = view.coordsAtPos(hit.from);
   const end = view.coordsAtPos(hit.to);

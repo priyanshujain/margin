@@ -33,7 +33,19 @@ pub fn use_dictionary(aff: &str, dic: &str) -> Result<(), String> {
 }
 
 pub fn check(text: &str) -> Vec<SpellIssue> {
-    checker::check(text)
+    let chars: Vec<char> = text.chars().collect();
+    let mut issues = checker::check(text);
+    issues.retain(|issue| !in_identifier(&chars, issue.start, issue.end));
+    issues
+}
+
+fn in_identifier(chars: &[char], start: usize, end: usize) -> bool {
+    let before = chars[..start].iter().rev().take_while(|c| !c.is_whitespace());
+    let after = chars[start..].iter().enumerate();
+    let after = after.take_while(|(at, c)| start + at < end || !c.is_whitespace());
+    before
+        .chain(after.map(|(_, c)| c))
+        .any(|c| *c == '_' || c.is_ascii_digit())
 }
 
 pub fn learn(word: &str) {

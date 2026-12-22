@@ -27,6 +27,7 @@ import { ReadingPane } from "./screens/ReadingPane";
 import { Settings } from "./screens/Settings";
 import { CommandPalette } from "./screens/CommandPalette";
 import { Toasts } from "@margin/core/ui";
+import { ProofPopover } from "@margin/core/editor/proofing";
 import { ShortcutsSheet } from "@margin/core/keys";
 
 import { notifyTake } from "./api/notifications";
@@ -49,6 +50,8 @@ import { useTheme } from "./store/useTheme";
 import { notify } from "@margin/core/hooks";
 import { usePhone, useTouch } from "@margin/core/hooks";
 import { isDesktop, isTauri, live, type AuthEvent, type Place, type SyncStatus } from "./ipc";
+
+const noCorrectionCommand = () => () => {};
 
 const handleMenuAction = createMenuHandler(MENU_COMMAND_IDS);
 
@@ -469,6 +472,7 @@ function Shell() {
           so it is mounted once here. Anywhere else and `c` would only work where that screen was:
           the Feed, the Screener and the libraries would each have a Write button that did nothing. */}
       <Compose />
+      <ProofPopover listen={noCorrectionCommand} />
       <ContactCards />
       <MovePicker />
       <CommandPalette />

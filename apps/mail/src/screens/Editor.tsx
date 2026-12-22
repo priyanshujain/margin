@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor as TiptapEditor } from "@tiptap/react";
-import { Extension } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { hasText } from "../store/useCompose";
 import { useSettings } from "../store/useSettings";
 import { isMacDesktop } from "../ipc";
-import { proofText, type ProofIssue as NativeProofIssue } from "../api/proofing";
+import { Proofing, useProofing } from "@margin/core/editor/proofing";
 import { Icon, icons } from "@margin/core/ui";
 import { useEscapeLayer } from "@margin/core/hooks";
 import { signatureHtml } from "../signature";
@@ -23,32 +20,6 @@ interface EditorProps {
   onReady?: (editor: TiptapEditor | null) => void;
   signature?: string;
 }
-
-interface ProofIssue extends NativeProofIssue {
-  from: number;
-  to: number;
-  word: string;
-}
-
-const proofKey = new PluginKey<DecorationSet>("mail-proofing");
-const Proofing = Extension.create({
-  name: "mailProofing",
-  addProseMirrorPlugins() {
-    return [new Plugin({
-      key: proofKey,
-      state: {
-        init: () => DecorationSet.empty,
-        apply: (transaction, decorations) => {
-          const issues = transaction.getMeta(proofKey) as ProofIssue[] | undefined;
-          if (issues) return DecorationSet.create(transaction.doc, issues.map((issue) =>
-            Decoration.inline(issue.from, issue.to, { class: `editor-proof-${issue.kind}` })));
-          return transaction.docChanged ? DecorationSet.empty : decorations;
-        },
-      },
-      props: { decorations: (state) => proofKey.getState(state) },
-    })];
-  },
-});
 
 const EXTENSIONS = [StarterKit.configure({
   heading: false,
@@ -69,9 +40,6 @@ export function Editor({ html, onChange, placeholder, label, autoFocus, onReady,
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
   const [linkError, setLinkError] = useState("");
-  const [issues, setIssues] = useState<ProofIssue[]>([]);
-  const [proofOpen, setProofOpen] = useState(false);
-  const [proofError, setProofError] = useState("");
 
   const editor = useEditor({
     extensions: EXTENSIONS,
@@ -112,62 +80,16 @@ export function Editor({ html, onChange, placeholder, label, autoFocus, onReady,
   }, [editor, html]);
 
   useEffect(() => {
-    if (!editor) return;
-    let version = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const proof = () => {
-      const current = ++version;
-      clearTimeout(timer);
-      setIssues([]);
-      editor.view.dispatch(editor.state.tr.setMeta(proofKey, []));
-      if (!isMacDesktop || (!spelling && !grammar)) return;
-      timer = setTimeout(() => {
-        const doc = editor.state.doc;
-        const segments: { offset: number; position: number; text: string }[] = [];
-        let text = "";
-        doc.descendants((node, position) => {
-          if (!node.isTextblock) return true;
-          if (text) text += "\n\n";
-          node.forEach((child, offset) => {
-            if (child.type.name === "hardBreak") { text += "\n"; return; }
-            if (!child.isText) return;
-            segments.push({ offset: text.length, position: position + 1 + offset, text: child.text ?? "" });
-            text += child.text ?? "";
-          });
-          return false;
-        });
-        if (!text.trim()) return;
-        const positionAt = (offset: number) => {
-          const segment = segments.find((segment) => offset >= segment.offset && offset <= segment.offset + segment.text.length);
-          return segment ? segment.position + offset - segment.offset : null;
-        };
-        void proofText(text, spelling, grammar).then((found) => {
-          if (current !== version || editor.isDestroyed || !editor.state.doc.eq(doc)) return;
-          const mapped = found.flatMap((issue) => {
-            const from = positionAt(issue.start);
-            const to = positionAt(issue.end);
-            return from !== null && to !== null && to > from ? [{ ...issue, from, to, word: text.slice(issue.start, issue.end) }] : [];
-          });
-          setIssues(mapped);
-          setProofError("");
-          editor.view.dispatch(editor.state.tr.setMeta(proofKey, mapped));
-        }).catch((error) => {
-          if (current === version) setProofError(String(error));
-        });
-      }, 650);
-    };
-    proof();
-    editor.on("update", proof);
-    return () => { version++; clearTimeout(timer); editor.off("update", proof); };
-  }, [editor, spelling, grammar]);
+    useProofing.getState().setEnabled(spelling);
+    useProofing.getState().setGrammar(grammar);
+  }, [spelling, grammar]);
 
-  useEscapeLayer(linkOpen || proofOpen, () => { setLinkOpen(false); setProofOpen(false); editor?.commands.focus(); });
+  useEscapeLayer(linkOpen, () => { setLinkOpen(false); editor?.commands.focus(); });
 
   const openLink = () => {
     setLinkValue((editor?.getAttributes("link").href as string) ?? "");
     setLinkError("");
     setLinkOpen(true);
-    setProofOpen(false);
   };
 
   useEffect(() => {
@@ -241,7 +163,6 @@ export function Editor({ html, onChange, placeholder, label, autoFocus, onReady,
             {tool("Proofread with Apple Writing Tools", "Proofread", () => runAppleTool("Proofread"), false, !hasText(html))}
             {tool("Rewrite with Apple Writing Tools", "Rewrite", () => runAppleTool("Rewrite"), false, !hasText(html))}
           </> : null}
-          {isMacDesktop && (spelling || grammar) ? tool(`Spelling and grammar${issues.length ? ` (${issues.length})` : ""}`, <><Icon d="M3 17 8 5l5 12M5 12h6M14 14l3 3 5-6" />{issues.length ? <span>{issues.length}</span> : null}</>, () => { setProofOpen(!proofOpen); setLinkOpen(false); }, proofOpen) : null}
         </div>
         {writingTools && writingToolsError ? <p className="editor-writing-error" role="alert">{writingToolsError}</p> : null}
         {linkOpen ? <form className="editor-link" onSubmit={(event) => { event.preventDefault(); applyLink(); }}>
@@ -251,17 +172,6 @@ export function Editor({ html, onChange, placeholder, label, autoFocus, onReady,
           <button type="button" aria-label="Close link editor" onClick={() => { setLinkOpen(false); editor.commands.focus(); }}><Icon d={icons.CLOSE} /></button>
           {linkError ? <span role="alert">{linkError}</span> : null}
         </form> : null}
-        {proofOpen ? <div className="editor-proof-panel" aria-label="Spelling and grammar suggestions">
-          {proofError ? <p role="alert">Writing check unavailable: {proofError}</p> : issues.length ? issues.map((issue, index) => <div className="editor-proof-issue" key={`${issue.from}:${issue.to}:${index}`}>
-            <button type="button" className="editor-proof-word" onClick={() => editor.chain().focus().setTextSelection({ from: issue.from, to: issue.to }).run()}>{issue.word}</button>
-            <span>{issue.message}</span>
-            {issue.suggestions.map((suggestion, suggestionIndex) => <button type="button" key={suggestionIndex} onClick={() => {
-              const range = { from: issue.from, to: issue.to };
-              if (suggestion) editor.chain().focus().insertContentAt(range, { type: "text", text: suggestion }).run();
-              else editor.chain().focus().deleteRange(range).run();
-            }}>{suggestion || "Delete"}</button>)}
-          </div>) : <p>No suggestions. Checks use your Mac’s available languages.</p>}
-        </div> : null}
       </> : null}
       <div className="editor-content" data-empty={hasText(html) ? undefined : ""}>
         <span className="editor-placeholder" aria-hidden="true">{placeholder}</span>

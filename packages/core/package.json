@@ -17,7 +17,8 @@
     "./ipc": "./src/ipc/index.ts",
     "./settings": "./src/settings/index.ts",
     "./editor": "./src/editor/index.ts",
-    "./editor/base": "./src/editor/base.ts"
+    "./editor/base": "./src/editor/base.ts",
+    "./editor/proofing": "./src/editor/proofing/index.ts"
   },
   "bin": {
     "margin-fonts": "./bin/sync-fonts.mjs"

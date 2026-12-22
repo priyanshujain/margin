@@ -301,7 +301,12 @@ pub fn run() {
             let handler: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             app_lock::app_lock_status,
             app_lock::app_unlock,
-            proofing::proof_text,
+            proofing::spell_check,
+            proofing::spell_learn,
+            proofing::spell_unlearn,
+            proofing::spell_available,
+            proofing::grammar_check,
+            proofing::grammar_available,
             print::print_window,
             otp_autofill::otp_autofill_status,
             otp_autofill::otp_autofill_enable,

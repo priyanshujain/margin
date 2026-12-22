@@ -287,7 +287,7 @@ function ProofMenu({ target }: { target: ProofTarget }) {
 
       {!grammar && (
         <p className="proof-note" role="presentation" id={`${ids}-note`}>
-          Learning a word teaches this Mac, not only Margin Docs.
+          Learning a word teaches every app on this Mac.
         </p>
       )}
     </div>,
