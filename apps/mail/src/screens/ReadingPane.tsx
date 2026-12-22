@@ -392,7 +392,7 @@ export function ReadingPane() {
     // the card holds the focus. Walking onto the message that carries one is how a keyboard
     // reaches it; a card you had to click first would be a card the keyboard could not answer.
     el?.querySelector<HTMLElement>(".invite")?.focus();
-  }, [focus, messages]);
+  }, [focus]);
 
   if (!thread) {
     // The row is enough to be the new thread already. Blank is only for a thread opened from
