@@ -23,6 +23,7 @@ pub mod notify;
 pub mod moves;
 pub mod piles;
 pub mod provider;
+pub mod print;
 pub mod proofing;
 pub mod otp_autofill;
 pub mod routing;
@@ -301,6 +302,7 @@ pub fn run() {
             app_lock::app_lock_status,
             app_lock::app_unlock,
             proofing::proof_text,
+            print::print_window,
             otp_autofill::otp_autofill_status,
             otp_autofill::otp_autofill_enable,
             writingtools::writing_tools_available,

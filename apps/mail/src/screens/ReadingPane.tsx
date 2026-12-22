@@ -7,7 +7,7 @@ import { noteAdd } from "../api/notes";
 import { threadMerge, threadRename, threadUnmerge } from "../api/threads";
 import { undoToken } from "../api/undo";
 import type { CommandId } from "../keys/bindings";
-import type { MessageView, Person, Surface, ThreadSummary, Undo } from "../ipc";
+import { isDesktop, type MessageView, type Person, type Surface, type ThreadSummary, type Undo } from "../ipc";
 import { useAccounts } from "../store/useAccounts";
 import { useCompose, type ComposerKind } from "../store/useCompose";
 import { useMail } from "../store/useMail";
@@ -22,6 +22,7 @@ import { InviteCard } from "./InviteCard";
 import { BodyMissing, BodySkeleton } from "./MessageBody";
 import { MessageContent, MessageImageBanner } from "./MessageContent";
 import { MoreMenu } from "./MoreMenu";
+import { printMessage } from "./printMessage";
 import { SnoozePicker, snoozeAnchor } from "./SnoozePicker";
 import * as triage from "./triage";
 import {
@@ -511,6 +512,7 @@ export function ReadingPane() {
               key={message.id}
               message={message}
               accountId={thread.accountId}
+              subject={thread.subject}
               plain={place === "paper-trail"}
               open={expanded.includes(message.id)}
               focused={focus === index}
@@ -729,6 +731,7 @@ function Note({ body }: { body: string }) {
 }
 
 interface MessageProps {
+  subject: string;
   message: MessageView;
   /** The mailbox this thread is in, which is the account whose scopes an invite is answered with. */
   accountId: string;
@@ -747,6 +750,7 @@ interface MessageProps {
 function Message({
   message,
   accountId,
+  subject,
   plain,
   open,
   focused,
@@ -816,6 +820,9 @@ function Message({
           </div>
           <div className="msg-aside">
             <span className="msg-time">{messageTime(message.dateMs)}</span>
+            {open && isDesktop && !message.draft && !message.bodyPending ? (
+              <Button variant="ghost" size="sm" onClick={() => void printMessage(accountId, message, subject).catch((e) => notify(`Could not print that: ${e}`))}>Print</Button>
+            ) : null}
             {open && theme === "dark" && message.isHtml ? (
               <SurfaceToggle surface={surface} onFlip={flip} />
             ) : null}
