@@ -79,9 +79,9 @@ for (const [name, authorized] of [["host", appEntitlements], ["extension", exten
   value["com.apple.developer.team-identifier"] = authorized["com.apple.developer.team-identifier"];
   await writePlist(join(output, `${name}.entitlements`), value);
 }
-const target = appstore ? process.env.MAS_TARGET : undefined;
+const target = appstore ? process.env.MAS_TARGET : process.env.AUTOFILL_TARGET;
 if (target && !["universal-apple-darwin", "aarch64-apple-darwin", "x86_64-apple-darwin"].includes(target)) {
-  throw new Error("MAS_TARGET must be a supported macOS target.");
+  throw new Error("The AutoFill build target must be a supported macOS target.");
 }
 const architectures = target === "universal-apple-darwin" ? ["arm64", "x86_64"]
   : [target === "aarch64-apple-darwin" ? "arm64" : target === "x86_64-apple-darwin" ? "x86_64" : process.arch === "arm64" ? "arm64" : "x86_64"];

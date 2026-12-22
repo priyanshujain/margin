@@ -1437,7 +1437,7 @@ function PrivacySection() {
           disabled={!otpStatus?.available || otpBusy}
           note={otpStatus?.available
             ? "Suggest recent email verification codes in website and app fields through AutoFill. Turn on Margin Mail in AutoFill & Passwords when asked, and keep it running and unlocked. Codes expire after three minutes and never leave this device."
-            : "Needs the Margin Mail AutoFill extension installed."}
+            : "This build of Margin Mail does not include the AutoFill extension."}
           onChange={(enabled) => void changeOtpAutofill(enabled)} />
       </div>}
 

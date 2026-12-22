@@ -204,12 +204,51 @@ jobs:
           chmod 600 "$RUNNER_TEMP/apple-api-key.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple-api-key.p8" >> "$GITHUB_ENV"
 
+      # The AutoFill extension is signed before tauri-action imports its own copy of the
+      # certificate, so this keychain is gone again by then and the identity is never ambiguous.
+      - name: Prepare the AutoFill extension
+        id: autofill
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APP_CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          APP_CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APP_PROFILE: ${{ secrets.MAIL_PROVISION_PROFILE }}
+          AUTOFILL_PROFILE: ${{ secrets.MAIL_AUTOFILL_PROVISION_PROFILE }}
+          AUTOFILL_TARGET: universal-apple-darwin
+        run: |
+          set -euo pipefail
+          for name in APP_CERT APPLE_SIGNING_IDENTITY APP_PROFILE AUTOFILL_PROFILE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Required signing setting is missing: $name"
+              exit 1
+            fi
+          done
+          export MARGIN_SIGNING_DIR="$RUNNER_TEMP/margin-signing"
+          mkdir -p "$MARGIN_SIGNING_DIR"
+          keychain="$MARGIN_SIGNING_DIR/autofill.keychain-db"
+          trap 'security list-keychains -d user -s login.keychain-db; security delete-keychain "$keychain" || true; rm -f "$MARGIN_SIGNING_DIR/certificate.p12"' EXIT
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APP_CERT" | base64 --decode > "$MARGIN_SIGNING_DIR/certificate.p12"
+          security import "$MARGIN_SIGNING_DIR/certificate.p12" -k "$keychain" -P "$APP_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          printf '%s' "$APP_PROFILE" | base64 --decode > "$MARGIN_SIGNING_DIR/studio.margin.mail.provisionprofile"
+          printf '%s' "$AUTOFILL_PROFILE" | base64 --decode > "$MARGIN_SIGNING_DIR/studio.margin.mail.autofill.provisionprofile"
+          overlay=$(node scripts/prepare-autofill.mjs)
+          test -f "$overlay"
+          echo "args=--config $overlay" >> "$GITHUB_OUTPUT"
+
       - name: Build and upload
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: apps/mail
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ steps.autofill.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.MAIL_TAURI_SIGNING_PRIVATE_KEY }}
@@ -225,6 +264,7 @@ jobs:
         run: |
           app="src-tauri/target/universal-apple-darwin/release/bundle/macos/Margin Mail.app"
           codesign --verify --deep --strict --verbose=2 "$app"
+          test -f "$app/Contents/PlugIns/MarginMailAutoFill.appex/Contents/embedded.provisionprofile"
           # Gatekeeper only says "accepted" once the notarization ticket is stapled to the bundle,
           # so this is the check that somebody double-clicking the dmg will actually get past.
           spctl --assess --type execute --verbose=4 "$app"
