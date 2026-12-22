@@ -13,12 +13,17 @@
   color: var(--ink);
   font-family: var(--font-heading);
   font-size: var(--body-size);
-  line-height: 1.6;
+  line-height: 1.5;
   outline: none;
 }
 
 .editor-body > * {
   margin: 0 0 10px;
+}
+
+.editor-body p {
+  margin: 0;
+  min-height: 1.5em;
 }
 
 .editor-body > *:last-child {
@@ -74,7 +79,7 @@
   color: var(--ink-faint);
   font-family: var(--font-heading);
   font-size: var(--body-size);
-  line-height: 1.6;
+  line-height: 1.5;
   pointer-events: none;
 }
 

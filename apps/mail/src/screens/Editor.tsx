@@ -53,6 +53,7 @@ const Proofing = Extension.create({
 const EXTENSIONS = [StarterKit.configure({
   heading: false,
   horizontalRule: false,
+  paragraph: { HTMLAttributes: { style: "margin:0;min-height:1.5em" } },
   link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
 }), Proofing];
 
