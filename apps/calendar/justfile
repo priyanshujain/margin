@@ -55,7 +55,14 @@ _install-macos:
 
     # /Applications is writable by admin users, so the common case needs no sudo. When it is not,
     # ~/Applications is a real Launchpad location and beats prompting for a password mid-build.
-    if [ -w /Applications ]; then dir=/Applications; else dir="$HOME/Applications"; mkdir -p "$dir"; fi
+    if [ -d "$HOME/Applications/Home Manager Apps/{{app}}.app" ]; then
+      dir="$HOME/Applications/Home Manager Apps"
+    elif [ -w /Applications ]; then
+      dir=/Applications
+    else
+      dir="$HOME/Applications"
+      mkdir -p "$dir"
+    fi
     dest="$dir/{{app}}.app"
 
     # Which of the two names the executable carries depends on how the bundle was configured, so
