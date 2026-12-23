@@ -17,7 +17,7 @@ build:
 install: build
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ -d "$HOME/Applications/Home Manager Apps/{{app}}.app" ]; then
+    if [ -d "$HOME/Applications/Home Manager Apps/{{app}}.app" ] && [ -w "$HOME/Applications/Home Manager Apps" ]; then
       dir="$HOME/Applications/Home Manager Apps"
     elif [ -w /Applications ]; then
       dir=/Applications
