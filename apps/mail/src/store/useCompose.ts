@@ -716,7 +716,8 @@ export const useCompose = create<ComposeState>((set, get) => ({
       return;
     }
     const composer = blank(holding.at, holding.at === "card" ? "new" : "reply", holding.title, holding.draft);
-    if (holding.at === "card") set({ card: composer, parked: null });
+    if (holding.at === "card" && get().card) await get().closeCard();
+    if (holding.at === "card") set(get().card ? { parked: composer } : { card: composer, parked: null });
     else set({ reply: composer, replyKey: holding.threadKey, parkedReply: null, parkedReplyKey: null });
     if (holding.threadKey) {
       useMail.getState().patch([holding.threadKey], { sending: false, hasDraft: true });

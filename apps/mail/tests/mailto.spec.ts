@@ -51,6 +51,27 @@ test("a second link and an unfinished message are both kept in Drafts", async ({
   expect(subjects).toEqual(expect.arrayContaining(["Half written", "First link", "Second link"]));
 });
 
+test("undoing a send keeps the message a link opened meanwhile", async ({ page }) => {
+  await openApp(page);
+  await listReady(page);
+  await arrive(page, link({ to: ["a@x.com"], subject: "Being sent" }));
+  await expect(page.locator(".compose-subject")).toHaveValue("Being sent");
+  await page.keyboard.press("Meta+Enter");
+  await expect(page.locator(".compose")).toHaveCount(0);
+
+  await arrive(page, link({ subject: "From a link" }));
+  await expect(page.locator(".compose-subject")).toHaveValue("From a link");
+  await page.getByRole("button", { name: "Undo z" }).click();
+  await expect(page.locator(".compose-subject")).toHaveValue("Being sent");
+
+  const subjects = await page.evaluate(async () => {
+    const path = "/src/api/write.ts";
+    const { draftList } = await import(path);
+    return (await draftList()).map((draft: { subject: string }) => draft.subject);
+  });
+  expect(subjects).toContain("From a link");
+});
+
 test("a link waits for an account to be connected", async ({ page }) => {
   await openApp(page, {
     firstRun: true,
