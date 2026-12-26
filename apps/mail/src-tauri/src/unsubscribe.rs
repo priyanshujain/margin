@@ -133,18 +133,12 @@ async fn post(url: &str) -> Result<(), String> {
 /// The message a `mailto:` unsubscribe asks for. Queued rather than sent: the send pipeline is a
 /// later milestone, and an outbox row is what it drains.
 pub fn mailto_draft(account_id: &str, mailto: &str) -> Result<Draft, String> {
-    let link = mailto::parse(mailto)
-        .filter(|link| !link.to.is_empty())
+    let link = mailto::parse(mailto).ok_or("that unsubscribe address is empty")?;
+    let address = link
+        .to
+        .into_iter()
+        .next()
         .ok_or("that unsubscribe address is empty")?;
-    let people = |addresses: Vec<String>| {
-        addresses
-            .into_iter()
-            .map(|address| Person {
-                name: None,
-                address,
-            })
-            .collect()
-    };
     let subject = if link.subject.is_empty() {
         "unsubscribe".to_string()
     } else {
@@ -156,7 +150,10 @@ pub fn mailto_draft(account_id: &str, mailto: &str) -> Result<Draft, String> {
         thread_key: None,
         in_reply_to: None,
         from_alias: None,
-        to: people(link.to),
+        to: vec![Person {
+            name: None,
+            address,
+        }],
         cc: Vec::new(),
         bcc: Vec::new(),
         subject,

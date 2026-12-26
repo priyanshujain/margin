@@ -181,9 +181,10 @@ fn a_mailto_becomes_the_message_it_asks_for() {
 fn a_mailto_keeps_its_plus_and_cannot_put_markup_in_the_body() {
     let draft = super::mailto_draft(
         "acct",
-        "mailto:unsub+a1@brand.example?subject=id+42&body=%3Cimg%3E%0Atoken+x",
+        "mailto:unsub+a1@brand.example?subject=id+42&to=other@evil.example&body=%3Cimg%3E%0Atoken+x",
     )
     .expect("a draft");
+    assert_eq!(draft.to.len(), 1);
     assert_eq!(draft.to[0].address, "unsub+a1@brand.example");
     assert_eq!(draft.subject, "id+42");
     assert_eq!(draft.body_html, "&lt;img&gt;<br>token+x");
