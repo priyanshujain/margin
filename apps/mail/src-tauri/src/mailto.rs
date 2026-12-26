@@ -83,6 +83,7 @@ fn plain_text(value: &str) -> String {
 
 static WAITING: Mutex<Vec<Mailto>> = Mutex::new(Vec::new());
 
+#[cfg(any(target_os = "macos", test))]
 fn hold<'a>(links: impl IntoIterator<Item = &'a str>) -> bool {
     let Ok(mut waiting) = WAITING.lock() else {
         return false;
