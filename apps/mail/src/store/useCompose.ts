@@ -667,9 +667,19 @@ export const useCompose = create<ComposeState>((set, get) => ({
       if (threadKey) useMail.getState().patch([threadKey], { sending: false, hasDraft: true });
       // Back on screen, not parked: after "That did not go through" the message should be right
       // there, not behind `c`. A card opened in the meantime keeps its place.
-      if (at === "card") set(get().card ? { parked: composer } : { card: composer, parked: null });
-      else set({ reply: composer, replyKey: threadKey });
       notify(`That did not go through: ${e}`);
+      if (at === "reply") set({ reply: composer, replyKey: threadKey });
+      else if (!get().card) set({ card: composer, parked: null });
+      else {
+        set({ parked: composer });
+        try {
+          const { id } = await draftSave(composer.draft);
+          if (get().parked === composer) set({ parked: { ...composer, draft: { ...composer.draft, id } } });
+          void get().loadDrafts();
+        } catch (error) {
+          notify(`Could not save the draft: ${error}`);
+        }
+      }
       return;
     }
 
