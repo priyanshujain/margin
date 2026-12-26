@@ -78,9 +78,14 @@ function useHashRoute(): string {
  * the same three payloads as window CustomEvents under the same names, which is what lets the whole
  * connect flow be driven and watched without a Google account, by a person or by Playwright.
  */
-function onAppEvent<T>(name: string, handler: (payload: T) => void): () => void {
+function onAppEvent<T>(
+  name: string,
+  handler: (payload: T) => void,
+  listening?: () => void,
+): () => void {
   if (isTauri) {
     const stop = listen<T>(name, (event) => handler(event.payload));
+    void stop.then(() => listening?.());
     return () => void stop.then((off) => off());
   }
   const onCustom = (event: Event) => handler((event as CustomEvent<T>).detail);
@@ -231,7 +236,7 @@ function Shell() {
   useEffect(() => {
     if (!live()) return;
     const collect = () => void useMailto.getState().collect();
-    const stop = onAppEvent<null>("mailto-open", collect);
+    const stop = onAppEvent<null>("mailto-open", collect, collect);
     collect();
     return stop;
   }, []);
