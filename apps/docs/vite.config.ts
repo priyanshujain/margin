@@ -81,22 +81,16 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     environment: "node",
 
-    // The markdown suites are thousands of generated documents pushed through the writer inside one
-    // synchronous loop, and the worst of them holds a worker's event loop for the better part of
-    // half a minute even on a fast machine. Everything below exists because of that.
-    //
-    // A worker tells the main process about each test it starts, over an RPC call it then waits on,
-    // and that call is given sixty seconds before it gives up with `Timeout calling "onTaskUpdate"`.
-    // A test that blocks the loop cannot take delivery of the answer while it is running, so what
-    // the sixty seconds really bounds is the length of the slowest single test, not the round trip.
-    // Vitest does not expose that timeout, so the only lever left is keeping the tests from getting
-    // slower, and what makes them slower is contention. The default is one worker per core bar one,
-    // which on a two or three core hosted runner has the heaviest suites fighting each other and the
-    // main process for the same cores. Half the cores gives each worker a core to itself and still
-    // leaves one for the main process to answer on. This is a percentage rather than a number
-    // behind a CI check because it lands on the right answer for a two core runner, a three core
-    // one and a developer's laptop without anyone having to know which one the job got, and it
-    // costs nothing locally: the run is bounded by its slowest single file either way.
+    // The markdown suites push thousands of generated documents through the writer synchronously.
+    // A worker reports progress over an RPC call that gives up after sixty seconds, with
+    // `Timeout calling "onTaskUpdate"`, and it cannot read the answer while the event loop is held.
+    // Vitest runs synchronous tests back to back without releasing it, so the setup file turns the
+    // loop after each one. The limit then applies to a single test rather than a whole file.
+    setupFiles: ["src/yieldBetweenTests.ts"],
+
+    // Contention is what makes those tests slow. The default is one worker per core bar one, which
+    // on a small hosted runner has the heaviest suites fighting each other and the main process.
+    // Half the cores leaves room for the main process to answer.
     maxWorkers: "50%",
 
     // Five seconds is the default and nothing in the markdown suites honours it. The slow tests
