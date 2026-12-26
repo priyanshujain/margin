@@ -17,6 +17,7 @@ pub mod exports;
 pub mod fixtures;
 pub mod google;
 pub mod invites;
+pub mod mailto;
 pub mod mime;
 pub mod mirror;
 pub mod notify;
@@ -418,6 +419,7 @@ pub fn run() {
             notify::notify_request,
             notify::notify_open_settings,
             notify::notify_take,
+            mailto::mailto_take,
 
             // Taking it all out again
             exports::export_mbox,
@@ -439,6 +441,10 @@ pub fn run() {
         .expect("error while building Margin Mail");
 
     app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = &event {
+            mailto::receive(app, urls);
+        }
         margin_shell::window::reopen_shows(app, &event, "main");
     });
 }

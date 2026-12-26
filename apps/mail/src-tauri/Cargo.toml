@@ -41,6 +41,7 @@ base64 = "0.22"
 sha2 = "0.10"
 rand = "0.8"
 url = "2"
+percent-encoding = "2"
 regex = "1"
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["sync", "time", "net", "io-util", "rt"] }
