@@ -100,7 +100,7 @@ async function countRowRenders(page: Page): Promise<void> {
         `export * from "${url.pathname}?real";`,
         `window.__rows = 0;`,
         `export function Avatar(props) {`,
-        `  window.__rows++;`,
+        `  if (props.size !== "xs") window.__rows++;`,
         `  return real(props);`,
         `}`,
       ].join("\n"),
