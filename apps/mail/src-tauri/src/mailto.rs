@@ -45,7 +45,7 @@ fn add_addresses(into: &mut Vec<String>, list: &str) {
         if c == '"' {
             quoted = !quoted;
         }
-        c == ',' && !quoted
+        matches!(c, ',' | ';') && !quoted
     });
     for address in entries.filter_map(address_of) {
         if !into.iter().any(|held| held.eq_ignore_ascii_case(&address)) {

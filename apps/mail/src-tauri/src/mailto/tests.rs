@@ -44,6 +44,7 @@ fn a_link_cannot_add_headers_attachments_or_disguise_a_recipient() {
 fn a_comma_in_a_quoted_name_does_not_split_and_repeats_are_dropped() {
     let mail = parsed("mailto:%22Doe,%20Jane%22%20%3Cj@x.com%3E,J@x.com");
     assert_eq!(mail.to, ["j@x.com"]);
+    assert_eq!(parsed("mailto:a@x.com;b@x.com").to, ["a@x.com", "b@x.com"]);
 }
 
 #[test]
