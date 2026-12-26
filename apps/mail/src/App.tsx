@@ -37,6 +37,7 @@ import { registerCommands } from "@margin/core/keys";
 import { createMenuHandler, registerKeyFamily, useKeyContext, useKeymap } from "@margin/core/keys";
 import { ACCOUNT_KEYS, GROUPS, MENU_COMMAND_IDS } from "./keys/bindings";
 import { useCompose } from "./store/useCompose";
+import { useMailto } from "./store/useMailto";
 import { useAccounts } from "./store/useAccounts";
 import { useCounts } from "./store/useCounts";
 import { useMail } from "./store/useMail";
@@ -221,6 +222,29 @@ function Shell() {
   // the consent and the first sync it narrates. Adding an account or granting a scope from Settings
   // runs the same flow and must not take the window over, which is what the origin distinguishes.
   const welcome = loaded && (accounts.length === 0 || (origin === "welcome" && connect !== "idle"));
+
+  const arriving = useAccounts((s) => s.arriving);
+  const linksWaiting = useMailto((s) => s.waiting.length);
+  const cardOpen = useCompose((s) => s.card !== null);
+  const canWrite = loaded && !welcome && accounts.length > 0 && !arriving;
+
+  useEffect(() => {
+    if (!live()) return;
+    const collect = () => void useMailto.getState().collect();
+    const stop = onAppEvent<null>("mailto-open", collect);
+    collect();
+    return stop;
+  }, []);
+
+  useEffect(() => {
+    if (canWrite && linksWaiting > 0) void useMailto.getState().deliver();
+  }, [canWrite, linksWaiting, cardOpen]);
+
+  useEffect(() => {
+    if (loaded && accounts.length === 0 && linksWaiting > 0) {
+      notify("Connect an account and the message from that link will open");
+    }
+  }, [loaded, accounts.length, linksWaiting]);
 
   // One column with a thread in it: the list gave up the width, so the thread is the page and
   // Escape is the way back to the list.

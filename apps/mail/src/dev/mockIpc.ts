@@ -1791,6 +1791,12 @@ export async function mockCall<T>(command: string, args?: Record<string, unknown
     case "notify_take":
       return done(null);
 
+    case "mailto_take": {
+      const held = localStorage.getItem("marginmail-dev-mailto");
+      localStorage.removeItem("marginmail-dev-mailto");
+      return done(held ? JSON.parse(held) : []);
+    }
+
 
     // ---------------------------------------------------------------------------------------
     // Sync and storage

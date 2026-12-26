@@ -15,6 +15,7 @@ import { useMail } from "./useMail";
 import { useSettings } from "./useSettings";
 import { notify, useToast } from "@margin/core/hooks";
 import { signatureHtml } from "../signature";
+import { hasContent, recipients, textToHtml, type MailtoLink } from "../mailto";
 
 /**
  * Everything being written, and the one send that has not gone yet.
@@ -48,6 +49,7 @@ export interface Intro {
 }
 
 export interface Composer {
+  instance: number;
   at: ComposerAt;
   kind: ComposerKind;
   draft: Draft;
@@ -107,6 +109,7 @@ interface ComposeState {
 
   /** `c`. The parked draft when there is one, a blank message when there is not. */
   compose: () => void;
+  composeLink: (link: MailtoLink) => Promise<boolean>;
   closeCard: () => Promise<void>;
   toggleExpanded: () => void;
 
@@ -164,7 +167,10 @@ function held(
   };
 }
 
+let instances = 0;
+
 const blank = (at: ComposerAt, kind: ComposerKind, title: string, draft: Draft): Composer => ({
+  instance: ++instances,
   at,
   kind,
   draft,
@@ -359,6 +365,32 @@ export const useCompose = create<ComposeState>((set, get) => ({
         attachments: [],
       }),
     });
+  },
+
+  composeLink: async (link) => {
+    if (!useSettings.getState().settings) await useSettings.getState().load();
+
+    if (typeof document !== "undefined") (document.activeElement as HTMLElement | null)?.blur();
+    const previous = get().card;
+    if (previous) await get().closeCard();
+    if (get().card) return false;
+    if (get().parked) await get().save("card");
+    if (get().parked?.phase === "error") return false;
+
+    const accountId = sendingAccount();
+    if (!accountId) return false;
+    const composer = blank("card", "new", "New message", {
+      accountId,
+      to: recipients(link.to),
+      cc: recipients(link.cc),
+      bcc: recipients(link.bcc),
+      subject: link.subject,
+      bodyHtml: `${textToHtml(link.body)}${signatureFor(accountId)}`,
+      attachments: [],
+    });
+    set({ card: { ...composer, pristine: !hasContent(link) }, parked: null, expanded: false });
+    if (previous && (!previous.pristine || previous.draft.id)) notify("Your earlier message is in Drafts");
+    return true;
   },
 
   closeCard: async () => {

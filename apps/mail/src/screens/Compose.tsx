@@ -242,6 +242,8 @@ export function Compose() {
     return registerCommands({ undo: () => void useCompose.getState().undoSend() });
   }, [holding]);
 
+  useEffect(() => setClosing(false), [card?.instance]);
+
   useEscapeLayer(card !== null && !closing, requestClose);
 
   if (!card) return null;
@@ -250,6 +252,7 @@ export function Compose() {
     <>
     <CloseDraft at="card" open={closing} onClose={() => setClosing(false)} />
     <ComposeCard
+      key={card.instance}
       composer={card}
       expanded={expanded}
       onClose={requestClose}
