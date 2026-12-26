@@ -134,7 +134,7 @@ test("the chip says so when an account is offline, signed out or paused", async 
   await expect(page.locator(".sync-note")).toHaveCount(0);
 
   await saySync(page, "acct-1", "error");
-  await expect(page.locator(".sync-note")).toHaveText("Signed out");
+  await expect(page.locator(".sync-note")).toHaveText("Signed out, sign in again");
 
   await saySync(page, "acct-1", "paused");
   await expect(page.locator(".sync-note")).toHaveText("Paused");
@@ -147,11 +147,11 @@ test("the chip says so when an account is offline, signed out or paused", async 
   await saySync(page, "acct-2", "error");
   await expect(page.locator(".sync-note")).toHaveCount(0);
   await page.keyboard.press("Control+2");
-  await expect(page.locator(".sync-note")).toHaveText("Signed out");
+  await expect(page.locator(".sync-note")).toHaveText("Signed out, sign in again");
 
   // And All accounts speaks for whichever of them is broken.
   await page.keyboard.press("Control+0");
-  await expect(page.locator(".sync-note")).toHaveText("Signed out");
+  await expect(page.locator(".sync-note")).toHaveText("Signed out, sign in again");
 });
 
 test("removing an account holds the confirmation and says what it is doing", async ({ page }) => {
