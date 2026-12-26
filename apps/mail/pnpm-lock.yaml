@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@margin/core':
         specifier: file:../../packages/core
-        version: file:../../packages/core(@tauri-apps/api@2.11.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zustand@5.0.15(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.6.0(react@19.2.8)))
+        version: file:../../packages/core(@tauri-apps/api@2.11.1)(@tiptap/core@3.31.2(@tiptap/pm@3.31.2))(@tiptap/pm@3.31.2)(@tiptap/starter-kit@3.31.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zustand@5.0.15(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.6.0(react@19.2.8)))
       '@tauri-apps/api':
         specifier: ^2
         version: 2.11.1
@@ -353,9 +353,34 @@ packages:
     hasBin: true
     peerDependencies:
       '@tauri-apps/api': ^2
+      '@tiptap/core': 3.31.2
+      '@tiptap/extension-placeholder': 3.31.2
+      '@tiptap/pm': 3.31.2
+      '@tiptap/starter-kit': 3.31.2
+      highlight.js: ^11.12.0
+      katex: ^0.18.4
+      lowlight: ^3.3.0
+      mermaid: ^11.17.1
       react: ^19.1.0
       react-dom: ^19.1.0
       zustand: ^5.0.14
+    peerDependenciesMeta:
+      '@tiptap/core':
+        optional: true
+      '@tiptap/extension-placeholder':
+        optional: true
+      '@tiptap/pm':
+        optional: true
+      '@tiptap/starter-kit':
+        optional: true
+      highlight.js:
+        optional: true
+      katex:
+        optional: true
+      lowlight:
+        optional: true
+      mermaid:
+        optional: true
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     resolution: {integrity: sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ==}
@@ -1449,12 +1474,16 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@margin/core@file:../../packages/core(@tauri-apps/api@2.11.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zustand@5.0.15(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.6.0(react@19.2.8)))':
+  '@margin/core@file:../../packages/core(@tauri-apps/api@2.11.1)(@tiptap/core@3.31.2(@tiptap/pm@3.31.2))(@tiptap/pm@3.31.2)(@tiptap/starter-kit@3.31.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zustand@5.0.15(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.6.0(react@19.2.8)))':
     dependencies:
       '@tauri-apps/api': 2.11.1
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
       zustand: 5.0.15(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.6.0(react@19.2.8))
+    optionalDependencies:
+      '@tiptap/core': 3.31.2(@tiptap/pm@3.31.2)
+      '@tiptap/pm': 3.31.2
+      '@tiptap/starter-kit': 3.31.2
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
