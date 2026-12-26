@@ -66,3 +66,6 @@ pub async fn account_remove(
 ) -> Result<(), String> {
     auth::remove(&app, &state, &account_id, keep_data).await
 }
+
+#[cfg(test)]
+mod padded_frames_tests;
