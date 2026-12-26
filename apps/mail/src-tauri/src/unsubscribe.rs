@@ -19,7 +19,9 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::decisions::db_of;
 use crate::dto::{Destination, Draft, FlagPatch, Person, SenderRule, Undo};
+use crate::mailto;
 use crate::mirror::{self, write::OutboxRow};
+use crate::sanitize::escape_html;
 use crate::state;
 use crate::sync::outbox;
 use crate::undo::Stack;
@@ -131,34 +133,34 @@ async fn post(url: &str) -> Result<(), String> {
 /// The message a `mailto:` unsubscribe asks for. Queued rather than sent: the send pipeline is a
 /// later milestone, and an outbox row is what it drains.
 pub fn mailto_draft(account_id: &str, mailto: &str) -> Result<Draft, String> {
-    let parsed = url::Url::parse(mailto).map_err(|e| e.to_string())?;
-    let address = parsed.path().trim().to_string();
-    if address.is_empty() {
-        return Err("that unsubscribe address is empty".into());
-    }
-    let mut subject = "unsubscribe".to_string();
-    let mut body = String::new();
-    for (key, value) in parsed.query_pairs() {
-        match key.as_ref() {
-            "subject" => subject = value.into_owned(),
-            "body" => body = value.into_owned(),
-            _ => {}
-        }
-    }
+    let link = mailto::parse(mailto)
+        .filter(|link| !link.to.is_empty())
+        .ok_or("that unsubscribe address is empty")?;
+    let people = |addresses: Vec<String>| {
+        addresses
+            .into_iter()
+            .map(|address| Person {
+                name: None,
+                address,
+            })
+            .collect()
+    };
+    let subject = if link.subject.is_empty() {
+        "unsubscribe".to_string()
+    } else {
+        link.subject
+    };
     Ok(Draft {
         id: None,
         account_id: account_id.to_string(),
         thread_key: None,
         in_reply_to: None,
         from_alias: None,
-        to: vec![Person {
-            name: None,
-            address,
-        }],
+        to: people(link.to),
         cc: Vec::new(),
         bcc: Vec::new(),
         subject,
-        body_html: body,
+        body_html: escape_html(&link.body).replace('\n', "<br>"),
         attachments: Vec::new(),
         remind_at_ms: None,
     })
