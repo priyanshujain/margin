@@ -28,6 +28,7 @@ use crate::decisions::db_of;
 use crate::drafts;
 use crate::dto::{Draft, Outgoing, Person, SnoozeKind, Undo};
 use crate::mirror::write::{self, OutboxRow};
+use crate::piles;
 use crate::provider::ProviderError;
 use crate::snooze;
 use crate::sync::{self, outbox, Remote, Store};
@@ -529,6 +530,10 @@ pub fn send(app: tauri::AppHandle, draft: Draft) -> Result<Undo, String> {
     let hold_until = write::now_ms() + delay_ms;
 
     let id = db.with(&account_id, |conn| queue(conn, &draft, &from, hold_until))?;
+    // The message is queued by now, so a pile that would not change must not report a failed send.
+    let reply_later = db
+        .with(&account_id, |conn| piles::answered(conn, &draft))
+        .unwrap_or(None);
     // The draft has become the message. Cancelling puts it back from the row's own payload, which is
     // why nothing here has to keep a second copy of it.
     let provider_draft_id = match draft.id.as_deref() {
@@ -564,10 +569,11 @@ pub fn send(app: tauri::AppHandle, draft: Draft) -> Result<Undo, String> {
             account_id,
             outgoing_id: id,
             draft,
+            reply_later,
         },
         &label,
     );
-    crate::emit_store_changed(&app, "threads outbox");
+    crate::emit_store_changed(&app, "threads outbox state");
     Ok(Undo {
         token,
         label,
@@ -622,6 +628,8 @@ pub struct UndoSend {
     pub account_id: String,
     pub outgoing_id: String,
     pub draft: Draft,
+    /// Where the thread sat on Reply later before the reply took it off.
+    pub reply_later: Option<i64>,
 }
 
 pub fn owns(token: &str) -> bool {
@@ -636,7 +644,12 @@ pub fn undo_apply(app: &tauri::AppHandle, token: &str) -> Result<(), String> {
     db.with(&entry.account_id, |conn| {
         cancel(conn, &entry.outgoing_id, &entry.draft)
     })?;
-    crate::emit_store_changed(app, "threads outbox");
+    if let Some(position) = entry.reply_later {
+        let _ = db.with(&entry.account_id, |conn| {
+            piles::unanswered(conn, &entry.draft, position)
+        });
+    }
+    crate::emit_store_changed(app, "threads outbox state");
     Ok(())
 }
 

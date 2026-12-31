@@ -221,6 +221,60 @@ function others(people: Person[], mine: Set<string>, sender: string): Person[] {
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+export function replyComposer(
+  thread: ThreadView,
+  message: MessageView,
+  kind: ComposerKind,
+  all: boolean,
+): Composer {
+  const accountId = thread.accountId;
+  const mine = new Set(
+    useAccounts
+      .getState()
+      .accounts.map((a) => a.email.toLowerCase())
+      .concat(
+        (useSettings.getState().settings?.accounts ?? []).flatMap((a) =>
+          a.aliases.map((alias) => alias.toLowerCase()),
+        ),
+      ),
+  );
+
+  // Reply-To is the header that says where an answer belongs, and a list that sets it means it.
+  const back = message.replyTo.length > 0 ? message.replyTo : [message.from];
+  const sender = message.sentByMe && message.to.length > 0 ? message.to : back;
+  const everyone = others(
+    [...sender, ...message.to],
+    mine,
+    sender[0]?.address ?? "",
+  );
+  const everyoneCc = others(message.cc, mine, sender[0]?.address ?? "");
+  const subject = message.subject;
+
+  const forwarding = kind === "forward";
+  const prefix = forwarding ? "Fwd: " : "Re: ";
+  const already = new RegExp(`^${forwarding ? "fwd:" : "re:"}\\s`, "i").test(subject);
+
+  const quoted = forwarding
+    ? `${signatureFor(accountId)}<p>Forwarded message from ${escapeHtml(named(message.from))}, ${escapeHtml(subject)}</p><blockquote>${message.html}</blockquote>`
+    : signatureFor(accountId);
+
+  const to = forwarding ? [] : all ? [...sender, ...everyone] : sender;
+
+  const composer = blank("reply", kind, forwarding ? "Forward" : `Reply to ${named(sender[0] ?? message.from)}`, {
+    accountId,
+    threadKey: thread.key,
+    inReplyTo: message.messageId,
+    to,
+    cc: forwarding || !all ? [] : everyoneCc,
+    bcc: [],
+    subject: already ? subject : `${prefix}${subject}`,
+    bodyHtml: quoted,
+    attachments: [],
+  });
+
+  return { ...composer, all: forwarding ? false : all, sender, everyone, everyoneCc };
+}
+
 // -------------------------------------------------------------------------------------------
 // The debounce and the countdown
 //
@@ -423,55 +477,7 @@ export const useCompose = create<ComposeState>((set, get) => ({
       return;
     }
 
-    const accountId = thread.accountId;
-    const mine = new Set(
-      useAccounts
-        .getState()
-        .accounts.map((a) => a.email.toLowerCase())
-        .concat(
-          (useSettings.getState().settings?.accounts ?? []).flatMap((a) =>
-            a.aliases.map((alias) => alias.toLowerCase()),
-          ),
-        ),
-    );
-
-    // Reply-To is the header that says where an answer belongs, and a list that sets it means it.
-    const back = message.replyTo.length > 0 ? message.replyTo : [message.from];
-    const sender = message.sentByMe && message.to.length > 0 ? message.to : back;
-    const everyone = others(
-      [...sender, ...message.to],
-      mine,
-      sender[0]?.address ?? "",
-    );
-    const everyoneCc = others(message.cc, mine, sender[0]?.address ?? "");
-    const subject = message.subject;
-
-    const forwarding = kind === "forward";
-    const prefix = forwarding ? "Fwd: " : "Re: ";
-    const already = new RegExp(`^${forwarding ? "fwd:" : "re:"}\\s`, "i").test(subject);
-
-    const quoted = forwarding
-      ? `${signatureFor(accountId)}<p>Forwarded message from ${escapeHtml(named(message.from))}, ${escapeHtml(subject)}</p><blockquote>${message.html}</blockquote>`
-      : signatureFor(accountId);
-
-    const to = forwarding ? [] : all ? [...sender, ...everyone] : sender;
-
-    const composer = blank("reply", kind, forwarding ? "Forward" : `Reply to ${named(sender[0] ?? message.from)}`, {
-      accountId,
-      threadKey: thread.key,
-      inReplyTo: message.messageId,
-      to,
-      cc: forwarding || !all ? [] : everyoneCc,
-      bcc: [],
-      subject: already ? subject : `${prefix}${subject}`,
-      bodyHtml: quoted,
-      attachments: [],
-    });
-
-    set({
-      reply: { ...composer, all: forwarding ? false : all, sender, everyone, everyoneCc },
-      replyKey: thread.key,
-    });
+    set({ reply: replyComposer(thread, message, kind, all), replyKey: thread.key });
   },
 
   setAll: (all) =>

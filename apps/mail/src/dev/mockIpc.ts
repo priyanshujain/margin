@@ -1574,10 +1574,11 @@ export async function mockCall<T>(command: string, args?: Record<string, unknown
         lastError: null,
       });
       const thread = draft.threadKey ? byKey(draft.threadKey) : undefined;
+      const pile = thread?.pile ?? null;
       if (thread) {
         thread.sending = true;
         thread.hasDraft = false;
-        thread.pile = null;
+        if (pile === "reply-later" && !/^fwd:/i.test(draft.subject)) thread.pile = null;
       }
       const savedIndex = drafts.findIndex((saved) => saved.id === draft.id);
       const saved = savedIndex >= 0 ? drafts.splice(savedIndex, 1)[0] : undefined;
@@ -1593,6 +1594,7 @@ export async function mockCall<T>(command: string, args?: Record<string, unknown
             if (thread) {
               thread.sending = false;
               thread.hasDraft = true;
+              thread.pile ??= pile;
             }
           },
           settings.undoDelaySecs * 1_000,

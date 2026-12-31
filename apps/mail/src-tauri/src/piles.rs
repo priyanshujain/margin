@@ -11,7 +11,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::decisions::{db_of, holders};
-use crate::dto::{Pile, Undo};
+use crate::dto::{Draft, Pile, Undo};
 use crate::state;
 use crate::undo::Stack;
 
@@ -63,6 +63,32 @@ pub fn toggle(conn: &Connection, keys: &[String], pile: Pile) -> Result<Toggled,
         }
     }
     Ok(toggled)
+}
+
+/// Takes a thread off Reply later once it has been replied to, and hands back where it sat. A
+/// forward carries the thread key too and answers nobody, so it leaves the thread where it is.
+pub fn answered(conn: &Connection, draft: &Draft) -> Result<Option<i64>, String> {
+    let forward = draft.subject.trim_start().to_lowercase().starts_with("fwd:");
+    let Some(key) = draft.thread_key.as_deref().filter(|key| !key.is_empty() && !forward) else {
+        return Ok(None);
+    };
+    match pile_row(conn, key)? {
+        Some((Pile::ReplyLater, position)) => {
+            state::write::clear_pile(conn, key)?;
+            Ok(Some(position))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Puts back what `answered` took, unless the thread has been piled again since.
+pub fn unanswered(conn: &Connection, draft: &Draft, position: i64) -> Result<(), String> {
+    match draft.thread_key.as_deref() {
+        Some(key) if pile_row(conn, key)?.is_none() => {
+            state::write::set_pile_at(conn, key, Pile::ReplyLater, position)
+        }
+        _ => Ok(()),
+    }
 }
 
 pub fn pile_title(pile: Pile) -> &'static str {

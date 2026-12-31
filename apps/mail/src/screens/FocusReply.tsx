@@ -5,6 +5,7 @@ import { useKeyContext } from "@margin/core/keys";
 import { threadOpened, threadView } from "../api/threads";
 import type { ThreadSummary, ThreadView } from "../ipc";
 import { useCompose } from "../store/useCompose";
+import { latestMessage, useFocusReplies } from "../store/useFocusReplies";
 import { useMail } from "../store/useMail";
 import { usePiles } from "../store/usePiles";
 import { useSettings } from "../store/useSettings";
@@ -20,7 +21,7 @@ import "./focus.css";
  * The page is the pile read one at a time. Each item is the latest message on the left and a reply
  * box on the right, in one bordered card, and the item the keyboard is on takes a ring. `Tab` moves
  * on and the thread stays where it was, which is the point: skipping is the ordinary outcome and
- * costs nothing.
+ * costs nothing. What is typed is saved as that thread's draft, so leaving the page keeps it.
  *
  * Send goes down the same pipeline the compose card and the thread's reply box use: the draft is
  * handed to `useCompose`, queued, and held for the undo delay while the toast counts it down. The
@@ -39,7 +40,10 @@ export function FocusReply() {
 
   const items = threads["reply-later"];
   const [at, setAt] = useState(0);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const written = useFocusReplies((s) => s.written);
+  const loadReplies = useFocusReplies((s) => s.load);
+  const place = useMail((s) => s.place);
+  const posting = useRef(false);
   /** The threads that have been answered on this visit, and who they went to. */
   const [sent, setSent] = useState<Record<string, string>>({});
   const [views, setViews] = useState<Record<string, ThreadView>>({});
@@ -52,6 +56,10 @@ export function FocusReply() {
   useEffect(() => {
     void load();
   }, [accountId, load]);
+
+  useEffect(() => {
+    void loadReplies();
+  }, [loadReplies]);
 
   // The pile is a handful of threads, so the messages are asked for at once rather than as the
   // page reaches them: this is a page you work down, not a feed you scroll.
@@ -94,24 +102,29 @@ export function FocusReply() {
   /** One item's reply, down the pipeline the other two composers use. */
   const post = async (thread: ThreadSummary, now: boolean) => {
     const view = views[thread.key];
-    const last = view?.messages.at(-1);
-    const body = (drafts[thread.key] ?? "").trim();
-    if (!view || !last || !body) return;
+    const last = latestMessage(view);
+    if (!view || !last || posting.current) return;
 
-    const compose = useCompose.getState();
-    if (compose.reply) { notify("Close the current reply before sending from Focus & Reply"); return; }
-    compose.answer(view, last, "reply", useSettings.getState().settings?.replyAllDefault ?? false);
-    compose.edit("reply", {
-      bodyHtml: body
-        .split(/\n{2,}/)
-        .map((para) => `<p>${para.replace(/\n/g, "<br>")}</p>`)
-        .join(""),
-    });
-    const to = useCompose.getState().reply?.draft.to[0];
-    await compose.post("reply", now);
-    if (useCompose.getState().reply) return;
-    setSent((was) => ({ ...was, [thread.key]: to ? displayName(to) : displayName(thread.from) }));
-    step(1);
+    posting.current = true;
+    try {
+      const draft = await useFocusReplies.getState().settle(thread.key);
+      if (!draft) return;
+      const compose = useCompose.getState();
+      if (compose.reply) { notify("Close the current reply before sending from Focus & Reply"); return; }
+      compose.answer(view, last, "reply", useSettings.getState().settings?.replyAllDefault ?? false);
+      compose.edit("reply", draft);
+      await compose.post("reply", now);
+      if (useCompose.getState().reply) {
+        useCompose.setState({ reply: null, replyKey: null });
+        return;
+      }
+      useFocusReplies.getState().forget(thread.key);
+      const to = draft.to[0];
+      setSent((was) => ({ ...was, [thread.key]: to ? displayName(to) : displayName(thread.from) }));
+      step(1);
+    } finally {
+      posting.current = false;
+    }
   };
 
   const latest = useRef(post);
@@ -144,16 +157,18 @@ export function FocusReply() {
     return registerCommands({ undo: () => void useCompose.getState().undoSend() });
   }, [holding]);
 
-  // A send that was taken back puts its item straight back, because `undoSend` reopens the draft on
-  // the thread it came from and that is the only signal this page needs.
+  // A send that was taken back reopens as the pane's reply box, which is not on this page. Closing
+  // it keeps the draft, and the item reads that draft back into its own box.
   useEffect(() => {
-    if (!replyKey || !sent[replyKey]) return;
+    if (!replyKey || posting.current) return;
     setSent((was) => {
       const next = { ...was };
       delete next[replyKey];
       return next;
     });
-  }, [replyKey, sent]);
+    void useCompose.getState().closeReply().then(loadReplies);
+    if (!usePiles.getState().threads["reply-later"].some((t) => t.key === replyKey)) void load();
+  }, [replyKey, loadReplies, load]);
 
   // The box the keyboard is on takes the caret, so the page is typed into rather than clicked
   // into. Tab out of a box is handled by the box itself: the dispatcher never takes a key from a
@@ -206,8 +221,8 @@ export function FocusReply() {
               thread={thread}
               view={views[thread.key]}
               active={index === at}
-              draft={drafts[thread.key] ?? ""}
-              onDraft={(body) => setDrafts((was) => ({ ...was, [thread.key]: body }))}
+              draft={written[thread.key]?.text ?? ""}
+              onDraft={(body) => useFocusReplies.getState().write(thread.key, body)}
               onFocus={() => setAt(index)}
               onTyping={(on) => setTyping(on ? thread.key : null)}
               onSend={() => post(thread, false)}
@@ -222,7 +237,14 @@ export function FocusReply() {
         )}
 
         <div className="focus-foot">
-          <Button variant="ghost" onClick={close} keycap="⎋">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              close();
+              useMail.getState().goTo("reply-later");
+            }}
+            keycap={place === "reply-later" ? "⎋" : undefined}
+          >
             Back to Reply later
           </Button>
         </div>
@@ -283,7 +305,7 @@ function Item({
   onStep,
   register,
 }: ItemProps) {
-  const message = view?.messages.at(-1);
+  const message = latestMessage(view);
   const from = message?.from ?? thread.from;
   const name = displayName(from);
 
