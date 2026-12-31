@@ -1,8 +1,7 @@
 /* The Screener: the whole stage, a centred title, and a column of cards on the paper.
  *
  * There is no list column here and no pane. A card carries the message it is about, so the width is
- * whatever fits a name, a subject, a snippet and three buttons on one line, which is wider than a
- * thread and narrower than the window. */
+ * wider than a thread and narrower than the window. The buttons sit on their own row under the text. */
 
 .screener {
   flex: 1;
@@ -52,7 +51,7 @@
 
 .screen-card {
   display: grid;
-  grid-template-columns: var(--avatar) 1fr auto;
+  grid-template-columns: var(--avatar) minmax(0, 1fr);
   gap: 0 14px;
   align-items: start;
   padding: 14px 16px;
@@ -81,6 +80,9 @@
 }
 
 .screen-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 
@@ -110,9 +112,17 @@
 }
 
 .screen-actions {
+  grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  margin-top: 12px;
+}
+
+.screen-actions .button:first-child {
+  margin-left: -13px;
+  margin-right: auto;
 }
 
 .screen-card > .thread-banner {
@@ -180,23 +190,23 @@
   min-height: var(--touch-h);
 }
 
-/* A phone has no room for three buttons beside the sender, so the card stacks and the actions take
-   the width under it. The keycaps are gone there anyway. */
+/* A phone has no room to indent the buttons under the text, so they take the whole card's
+   width. The keycaps are gone there anyway. */
 :root[data-phone] .screen-intro,
 :root[data-phone] .screen-list {
   padding-left: 16px;
   padding-right: 16px;
 }
 
-:root[data-phone] .screen-card {
-  grid-template-columns: var(--avatar) 1fr;
-}
-
 :root[data-phone] .screen-actions {
   grid-column: 1 / -1;
-  margin-top: 12px;
 }
 
 :root[data-phone] .screen-actions .button {
   flex: 1;
+}
+
+:root[data-phone] .screen-actions .button:first-child {
+  flex-basis: 100%;
+  margin: 0;
 }
